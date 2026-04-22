@@ -104,6 +104,47 @@ int check_permission(const char *path, const char *role, int want_write) {
   return 0;
 }
 
+Report read_report(int report_id, const char *user) {
+  // cream structura raportului si o umplem cu zerouri
+  Report r;
+  memset(&r, 0, sizeof(Report));
+  // luam id ul , inspectorul si timestampul
+  r.report_id = report_id;
+  strncpy(r.inspector, user, NAME_LEN - 1);
+  r.timestamp = time(NULL);
+  // citire date
+  printf("X: ");
+  scanf("%f", &r.latitude);
+  printf("Y: ");
+  scanf("%f", &r.longitude);
+  printf("Category (road/lighting/flooding/other): ");
+  scanf("%49s", r.category);
+  printf("Severity level (1/2/3): ");
+  scanf("%d", &r.severity);
+  printf("Description:");
+  scanf(" %254[^\n]", r.description);
+
+  return r;
+}
+
+void log_operation(const char *dist_id, const char *role, const char *user,
+                   const char *cmd) {
+  char log_path[512];
+  snprintf(log_path, sizeof(log_path), "%s/logged_district", dist_id);
+
+  int fd = open(log_path, O_WRONLY | O_APPEND, 0644);
+  if (fd == -1) {
+    perror("open logged_district");
+    return;
+  }
+
+  char buf[512];
+  int len = snprintf(buf, sizeof(buf), "%ld\t%s\t%s\t%s\n", time(NULL), user,
+                     role, cmd);
+  write(fd, buf, len);
+  close(fd);
+}
+
 // functia care face comanda add
 void cmd_add(const char *dist_id, const char *role, const char *user) {
   if (init_district(dist_id) == -1) { // aici initializam districtul
@@ -125,6 +166,28 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
     return;
   }
   printf("Permisiuni ok. Gata sa scriem raportul...\n");
+  // calculcam id raportului automat cu impartind dimesniunea fisierului la
+  // dimensiunea unui raport
+  struct stat st;
+  stat(reports_path, &st);
+  int next_id = (int)(st.st_size / sizeof(Report)) + 1;
+
+  Report r = read_report(next_id, user);
+
+  int fd2 = open(reports_path, O_WRONLY | O_APPEND, 0664);
+  if (fd2 == -1) {
+    perror("open reports.dat pentru scriere");
+    return;
+  }
+  ssize_t written = write(fd2, &r, sizeof(Report));
+  if (written != sizeof(Report)) {
+    perror("write reports.dat");
+    close(fd2);
+    return;
+  }
+  close(fd2);
+
+  log_operation(dist_id, role, user, "add");
 }
 
 void parse_args(int argc, char *argv[], const char **role, const char **user,
@@ -135,10 +198,10 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
       *role = argv[++i];
     else if (strcmp(argv[i], "--user") == 0 && i + 1 < argc)
       *user = argv[++i];
-    else if (*command == NULL)
-      *command = argv[i];
-    else if (*dist_id == NULL)
-      *dist_id = argv[i];
+    else if (strcmp(argv[i], "--add") == 0 && i + 1 < argc) {
+      *command = "add";
+      *dist_id = argv[++i];
+    }
   }
 }
 
