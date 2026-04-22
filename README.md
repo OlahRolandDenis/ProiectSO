@@ -1460,3 +1460,184 @@ if (st_cfg.st_size == 0) {
 close(fd_cfg);
 
 Explicatii: mi-a zis ca trebuie sa fac in init district ca sa creez fisierul config pentru distrctul creat, dupa mi-a explicat fiecare parte din cod ce face si eu am scris asta in comentarii
+
+7.Prompt: ok hai sa facem scrierea binara gen, sau zi ce mai tre sa fac la comnada de add altceva?
+Answer:Acum înlocuiește cmd_add complet:
+cvoid log_operation(const char *dist_id, const char *role, const char *user, const char *cmd) {
+    char log_path[512];
+    snprintf(log_path, sizeof(log_path), "%s/logged_district", dist_id);
+
+    // verificam ca inspectorul nu poate scrie in log (644 = grup nu are write)
+    if (check_permission(log_path, role, 1) == -1) {
+        return;
+    }
+
+    int fd = open(log_path, O_WRONLY | O_APPEND, 0644);
+    if (fd == -1) {
+        perror("open logged_district");
+        return;
+    }
+
+    char buf[512];
+    // formatul exact ca la prof: timestamp    user    role    command
+    int len = snprintf(buf, sizeof(buf), "%ld\t%s\t%s\t%s\n", time(NULL), user, role, cmd);
+    write(fd, buf, len);
+    close(fd);
+}
+
+void cmd_add(const char *dist_id, const char *role, const char *user) {
+    // 1. initializam districtul
+    if (init_district(dist_id) == -1) {
+        return;
+    }
+
+    // 2. cream/deschidem reports.dat
+    char reports_path[512];
+    snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
+
+    int fd = open(reports_path, O_WRONLY | O_CREAT | O_APPEND, 0664);
+    if (fd == -1) {
+        perror("open reports.dat");
+        return;
+    }
+    chmod(reports_path, 0664);
+    close(fd);
+
+    // 3. verificam permisiunile
+    if (check_permission(reports_path, role, 1) == -1) {
+        return;
+    }
+
+    // 4. citim datele raportului de la tastatura
+    Report r;
+    memset(&r, 0, sizeof(Report)); // punem tot pe 0 ca sa nu avem bytes random
+
+    // calculam ID-ul: cate records exista deja + 1
+    struct stat st;
+    stat(reports_path, &st);
+    r.report_id = (int)(st.st_size / sizeof(Report)) + 1;
+
+    // prompturile exact ca la prof
+    printf("X: ");
+    scanf("%f", &r.latitude);
+
+    printf("Y: ");
+    scanf("%f", &r.longitude);
+
+    printf("Category (road/lighting/flooding/other): ");
+    scanf("%49s", r.category);
+
+    printf("Severity level (1/2/3): ");
+    scanf("%d", &r.severity);
+
+    printf("Description:");
+    scanf(" %254[^\n]", r.description);
+
+    // inspector = userul curent din --user
+    strncpy(r.inspector, user, NAME_LEN - 1);
+
+    // timestamp = momentul curent
+    r.timestamp = time(NULL);
+
+    // 5. scriem struct-ul binar in reports.dat
+    int fd2 = open(reports_path, O_WRONLY | O_APPEND, 0664);
+    if (fd2 == -1) {
+        perror("open reports.dat pentru scriere");
+        return;
+    }
+    write(fd2, &r, sizeof(Report)); // scriem exact sizeof(Report) bytes
+    close(fd2);
+
+    printf("Raport #%d adaugat in districtul %s\n", r.report_id, dist_id);
+
+    // 6. logam operatia
+    log_operation(dist_id, role, user, "add");
+}**Ce e `log_operation`?**
+
+Cerința zice explicit:
+> *"A plain-text operation log (logged_district) recording every action performed on that district, with timestamp, declared role, and declared user name"*
+
+Deci după orice comandă (`add`, `remove`, etc.) trebuie să scriem o linie în `logged_district`. Exact ce ai văzut la prof:
+```
+1776285168    alice    manager    add
+```
+
+---
+
+**Ce am adăugat în `cmd_add` și de ce:**
+
+```c
+Report r;
+memset(&r, 0, sizeof(Report));
+```
+→ creăm structura raportului și o umplem cu zerouri (ca să nu avem bytes random în hex editor)
+
+---
+
+```c
+struct stat st;
+stat(reports_path, &st);
+r.report_id = (int)(st.st_size / sizeof(Report)) + 1;
+```
+→ calculăm ID-ul automat. Dacă fișierul are 208 bytes și un record e 208 bytes → există 1 raport → noul ID e 2
+
+---
+
+```c
+printf("X: ");
+scanf("%f", &r.latitude);
+// ... restul de printf/scanf
+```
+→ citim datele de la tastatură exact ca la prof
+
+---
+
+```c
+strncpy(r.inspector, user, NAME_LEN - 1);
+r.timestamp = time(NULL);
+```
+→ inspector = `--user` din linia de comandă, timestamp = momentul curent
+
+---
+
+```c
+int fd2 = open(reports_path, O_WRONLY | O_APPEND, 0664);
+write(fd2, &r, sizeof(Report));
+close(fd2);
+```
+→ scriem struct-ul binar în fișier — asta e partea cu hex editor
+
+---
+
+```c
+log_operation(dist_id, role, user, "add");
+```
+→ logăm că s-a făcut `add`
+Ultimul lucru pentru add complet — symlink-ul. Cerința zice:
+
+"create a symbolic link named active_reports-<district_id> pointing to that district's reports.dat"
+
+Adaugă asta la sfârșitul cmd_add, după log_operation:
+c// cream symlink-ul active_reports-<district_id> → <district_id>/reports.dat
+char symlink_name[512];
+char symlink_target[512];
+snprintf(symlink_name, sizeof(symlink_name), "active_reports-%s", dist_id);
+snprintf(symlink_target, sizeof(symlink_target), "%s/reports.dat", dist_id);
+
+// stergem symlink-ul vechi daca exista deja
+unlink(symlink_name);
+
+// cream symlink-ul nou
+if (symlink(symlink_target, symlink_name) == -1) {
+    perror("symlink failed");
+    return;
+}
+printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
+Testează:
+./city_manager --role manager --user alice --add downtown
+ls -la active_reports-downtown
+Ar trebui să vezi:
+lrwxr-xr-x  active_reports-downtown -> downtown/reports.dat
+Dacă merge → commit și trecem la comanda list!
+
+Explicatii: am primit asta am inteles ce a facut si am seperat codul mai departe intro functie de citire de date separata read_report si am facut functia ed scriere si log
