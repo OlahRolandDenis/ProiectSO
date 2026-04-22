@@ -24,6 +24,7 @@ typedef struct {
 } Report;
 
 int init_district(const char *district_id) {
+
   // Cream folderul (750: rwxr-x---)
   if (mkdir(district_id, 0750) == -1) {
     if (errno != EEXIST) {
@@ -31,10 +32,12 @@ int init_district(const char *district_id) {
       return -1;
     }
   }
-
   // Cream log-ul (644: rw-r--r--)
-  char log_path[512];
+
+  char log_path[512]; // dimesniunea ca sa nu depaseasc cat punem in el
   snprintf(log_path, sizeof(log_path), "%s/logged_district", district_id);
+  char cfg_path[512];
+  snprintf(cfg_path, sizeof(cfg_path), "%s/district.cfg", district_id);
 
   int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
   if (fd == -1) {
@@ -42,22 +45,107 @@ int init_district(const char *district_id) {
     return -1;
   }
   close(fd);
+
+  int fd_cfg = open(cfg_path, O_WRONLY | O_CREAT, 0640);
+  if (fd_cfg == -1) {
+    perror("Eroare la open district.cfg");
+    return -1;
+  }
+
+  struct stat st_cfg;
+  fstat(fd_cfg, &st_cfg);
+  if (st_cfg.st_size ==
+      0) { // aici verificam dimensiunea fisierului ca daca e 0 stim ca acum a
+           // fost creat si il initializam cu o valoare trashhold de 2
+    write(fd_cfg, "1\n", 2);
+  }
+  close(fd_cfg);
   return 0;
+}
+
+int check_permission(const char *path, const char *role, int want_write) {
+  struct stat st; // interogheaza sistemtul pentru datele fisierlui
+  if (stat(path, &st) == -1) {
+    perror("stat failed");
+    return -1;
+  }
+
+  if (strcmp(role, "manager") == 0) {
+    // manager = owner
+    if (want_write && !(st.st_mode & S_IWUSR)) {
+      /*st.mode are in el permisiunile de fisier
+         bit 8: owner poate citi     → S_IRUSR
+         bit 7: owner poate scrie    → S_IWUSR
+         bit 6: owner poate executa  → S_IXUSR
+         bit 5: group poate citi     → S_IRGRP
+         bit 4: group poate scrie    → S_IWGRP
+         bit 3: group poate executa  → S_IXGRP
+         bit 2: others poate citi    → S_IROTH
+         bit 1: others poate scrie   → S_IWOTH
+         bit 0: others poate executa → S_IXOTH*/
+      fprintf(stderr, "Eroare: managerul nu are voie sa scrie in %s\n", path);
+      return -1;
+    }
+    if (!want_write && !(st.st_mode & S_IRUSR)) {
+      fprintf(stderr, "Eroare: managerul nu are voie sa citeasca %s\n", path);
+      return -1;
+    }
+  } else {
+    // inspector = group
+    if (want_write && !(st.st_mode & S_IWGRP)) {
+      fprintf(stderr, "Eroare: inspectorul nu are voie sa scrie in %s\n", path);
+      return -1;
+    }
+    if (!want_write && !(st.st_mode & S_IRGRP)) {
+      fprintf(stderr, "Eroare: inspectorul nu are voie sa citeasca %s\n", path);
+      return -1;
+    }
+  }
+  return 0;
+}
+
+// functia care face comanda add
+void cmd_add(const char *dist_id, const char *role, const char *user) {
+  if (init_district(dist_id) == -1) { // aici initializam districtul
+    return;
+  }
+
+  char reports_path[512];
+  snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
+
+  int fd = open(reports_path, O_WRONLY | O_CREAT | O_APPEND, 0664);
+  if (fd == -1) {
+    perror("open reports.dat");
+    return;
+  }
+  chmod(reports_path, 0664);
+  close(fd);
+
+  if (check_permission(reports_path, role, 1) == -1) {
+    return;
+  }
+  printf("Permisiuni ok. Gata sa scriem raportul...\n");
+}
+
+void parse_args(int argc, char *argv[], const char **role, const char **user,
+                const char **command, const char **dist_id) {
+
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--role") == 0 && i + 1 < argc)
+      *role = argv[++i];
+    else if (strcmp(argv[i], "--user") == 0 && i + 1 < argc)
+      *user = argv[++i];
+    else if (*command == NULL)
+      *command = argv[i];
+    else if (*dist_id == NULL)
+      *dist_id = argv[i];
+  }
 }
 
 int main(int argc, char *argv[]) {
   const char *role = NULL, *user = NULL, *command = NULL, *dist_id = NULL;
 
-  for (int i = 1; i < argc; i++) {
-    if (strcmp(argv[i], "--role") == 0 && i + 1 < argc)
-      role = argv[++i];
-    else if (strcmp(argv[i], "--user") == 0 && i + 1 < argc)
-      user = argv[++i];
-    else if (command == NULL)
-      command = argv[i];
-    else if (dist_id == NULL)
-      dist_id = argv[i];
-  }
+  parse_args(argc, argv, &role, &user, &command, &dist_id);
 
   if (!role || !user || !command || !dist_id) {
     fprintf(stderr, "Utilizare: %s --role <R> --user <U> <cmd> <dist>\n",
@@ -66,10 +154,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (strcmp(command, "add") == 0) {
-    if (init_district(dist_id) == 0) {
-      printf("Districtul [%s] initializat. Pregatit pentru user: %s\n", dist_id,
-             user);
-    }
+    cmd_add(dist_id, role, user);
   } else {
     printf("Comanda %s nu e gata inca.\n", command);
   }
