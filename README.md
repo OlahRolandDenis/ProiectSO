@@ -249,6 +249,8 @@ static void usage(const char *prog) {
         prog);
 }
 
+Explicatii:
+i-am dat tot proiectul si cerintele adica ca sa imi fac un plan sa imi explice ce e de facut si cum
 am pastrat ce mi-a dat ca era structura doar si planul pe care sa il implementez
 
 
@@ -667,6 +669,8 @@ Rulează:
 2. În interiorul lui ar trebui să apară un fișier gol `logged_district`.
 3. Dacă dai comanda `ls -ld downtown` în terminal, ar trebui să vezi permisiunile `drwxr-x---`.
 
+
+Explicatii:
  am luat doar detaliile pe care tre sa le fac si cum si dupa am dat alt prompt cu codul meu si rezultatul asta ca sa imi fac din nou codul
 
  3.Prompt:
@@ -807,8 +811,569 @@ int main(int argc, char *argv[]) {
     return 0;
 }
 
+Explicatii:
 am pastrat ce mi-a dat, am rulat comenzile:
 olandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ clang -Wall main.c -o city_manager
 rolandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ ./city_manager --role manager --user roland add test_district
 Districtul [test_district] initializat. Pregatit pentru user: roland
 rolandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $  si mi-a creat un nou folder
+
+4.Prompt: #include <errno.h>
+
+#include <fcntl.h>
+
+#include <stdio.h>
+
+#include <stdlib.h>
+
+#include <string.h>
+
+#include <sys/stat.h>
+
+#include <sys/types.h>
+
+#include <time.h>
+
+#include <unistd.h>
+
+
+
+#define NAME_LEN 50
+
+#define CATEGORY_LEN 50
+
+#define DESC_LEN 255
+
+
+
+typedef struct {
+
+  int report_id;
+
+  char inspector[NAME_LEN];
+
+  float latitude;
+
+  float longitude;
+
+  char category[CATEGORY_LEN];
+
+  int severity;
+
+  time_t timestamp;
+
+  char description[DESC_LEN];
+
+} Report;
+
+
+
+int init_district(const char *district_id) {
+
+  // Cream folderul (750: rwxr-x---)
+
+  if (mkdir(district_id, 0750) == -1) {
+
+    if (errno != EEXIST) {
+
+      perror("Eroare la mkdir");
+
+      return -1;
+
+    }
+
+  }
+
+
+
+  // Cream log-ul (644: rw-r--r--)
+
+  char log_path[512];
+
+  snprintf(log_path, sizeof(log_path), "%s/logged_district", district_id);
+
+
+
+  int fd = open(log_path, O_WRONLY | O_CREAT | O_APPEND, 0644);
+
+  if (fd == -1) {
+
+    perror("Eroare la open log");
+
+    return -1;
+
+  }
+
+  close(fd);
+
+  return 0;
+
+}
+
+
+
+int main(int argc, char *argv[]) {
+
+  const char *role = NULL, *user = NULL, *command = NULL, *dist_id = NULL;
+
+
+
+  for (int i = 1; i < argc; i++) {
+
+    if (strcmp(argv[i], "--role") == 0 && i + 1 < argc)
+
+      role = argv[++i];
+
+    else if (strcmp(argv[i], "--user") == 0 && i + 1 < argc)
+
+      user = argv[++i];
+
+    else if (command == NULL)
+
+      command = argv[i];
+
+    else if (dist_id == NULL)
+
+      dist_id = argv[i];
+
+  }
+
+
+
+  if (!role || !user || !command || !dist_id) {
+
+    fprintf(stderr, "Utilizare: %s --role <R> --user <U> <cmd> <dist>\n",
+
+            argv[0]);
+
+    return 1;
+
+  }
+
+
+
+  if (strcmp(command, "add") == 0) {
+
+    if (init_district(dist_id) == 0) {
+
+      printf("Districtul [%s] initializat. Pregatit pentru user: %s\n", dist_id,
+
+             user);
+
+    }
+
+  } else {
+
+    printf("Comanda %s nu e gata inca.\n", command);
+
+  }
+
+
+
+  return 0;
+
+} SO/SO1/OS Project Description (2026)
+
+NEW: At the end of this document, there is an AI-generated TLDR version for Phase 1 (yet you still have to read the full spec!) 
+
+NEW:  Also, diagrams and more hints, at the end
+
+Build a C program in the UNIX environment implementing a city infrastructure issue reporting and monitoring system. City inspectors file structured reports about problems found across urban districts (damaged roads, broken lighting, flooding, etc.). The system stores and organises these reports on disk, enforces access rules based on Unix file permissions and user roles, monitors districts through a background process coordinated via signals, and routes data between components using pipes and I/O redirection with dup2.
+
+Each phase builds upon the previous one. You must present your program at each phase. Not implementing a phase disqualifies the entire project and the student will not get a passing grade.
+
+Phase 1: File Systems (Weeks 6–7)
+
+Goal: Build the foundation for storing, querying, and managing infrastructure reports. Practice system calls for binary file I/O, file metadata, symbolic links, programmatic permission management, and AI-assisted filter implementation.
+
+User Roles
+
+The system recognises two roles: inspector and manager. Since students work on shared machines where creating Unix users is not possible, the role is passed explicitly on every command line invocation:
+
+city_manager --role inspector --add downtown
+
+city_manager --role manager --remove_report downtown 17
+
+Directory and File Layout
+
+Each district corresponds to a separate directory. Inside each district directory there is:
+
+A binary report file (reports.dat) storing fixed-size records, each containing at least:
+
+Report ID (integer)
+
+Inspector name (fixed-length string, provided as a --user argument)
+
+GPS coordinates (latitude and longitude as floating-point numbers)
+
+Issue category (fixed-length string, e.g. "road", "lighting", "flooding")
+
+Severity level (integer: 1 = minor, 2 = moderate, 3 = critical)
+
+Timestamp (time_t)
+
+Description text (fixed-length string)
+
+A plain-text configuration file (district.cfg) storing at least a severity threshold — the minimum level that should trigger an escalation alert
+
+A plain-text operation log (logged_district) recording every action performed on that district, with timestamp, declared role, and declared user name
+
+Permission Bits
+
+Managers are considered the owner users of the files. Inspectors are users in the group owning the file. Even though a single Unix user runs all commands, the program must create files with specific permission bits and check them before acting, using chmod(), stat(), and lstat(). The required permissions are:
+
+File
+
+Permissions
+
+Meaning in this simulation
+
+District directory
+
+rwxr-x--- (750)
+
+Managers have full access; inspectors read and execute only
+
+reports.dat
+
+rw-rw-r-- (664)
+
+Both roles may read; both may write (append)
+
+district.cfg
+
+rw-r----- (640)
+
+Managers may read and write; inspectors may read
+
+logged_district
+
+rw-r--r-- (644)
+
+Anyone may read; only the manager role may write
+
+The program must set these permissions explicitly with chmod() when creating each file or directory. Before any operation that is role-restricted, it must call stat() on the relevant file, extract the permission bits from st_mode, and check them — printing a clear error and aborting if the declared role would not have the required access under the scheme above. For example, before reading district.cfg, check that the owner-read bit is set; before writing to logged_district as an inspector, detect the restriction and refuse.
+
+The list command must always print the current permission bits of reports.dat in symbolic form (e.g. rw-rw-r--) alongside the file size and last modification time. Students must write the bit-to-symbol conversion themselves, not use an external tool.
+
+Operations (commands)
+
+add <district_id> Append a new report. Both roles may add reports. The inspector name field is taken from the --user argument. Set permissions on reports.dat to 664 after creation if not already set.
+
+list <district_id> List all reports in a district, and the report file information in the format mentioned above.
+
+view <district_id> <report_id> Print the full details of a specific report. Available to both roles.
+
+remove_report <district_id> <report_id> Remove a single report. Manager role only. Use lseek() to shift subsequent records one position earlier, then truncate the file with ftruncate().
+
+update_threshold <district_id> <value> Update the severity threshold in district.cfg. Manager role only. Before writing, call stat() on district.cfg and verify the permission bits match 640; if someone has changed them, refuse and print a diagnostic.
+
+
+
+filter <district_id> <condition> Filter and display reports matching a condition. See the section below.
+
+Example command lines:
+
+city_manager --role manager --user alice --add downtown
+
+city_manager --role inspector --user bob --list downtown
+
+city_manager --role manager --user alice --remove_report downtown 17
+
+city_manager --role inspector --user bob --filter downtown severity:>=:2 category:==:road
+
+The filter Command and AI-Assisted Condition Matching
+
+The filter command accepts one (or optionally more) condition(s). If more conditions are supported, they are given as distinct arguments separated by spaces. The command prints all reports that satisfy all of them (conditions are implicitly joined by AND). A condition is a single string of the form:
+
+field:operator:value
+
+Supported fields: severity, category, inspector, timestamp. Supported operators: ==, !=, <, <=, >, >=.
+
+What you are expected to do with AI assistance:
+
+Use an AI assistant to help you implement two functions:
+
+Describe your record structure and ask the AI to generate a function
+
+
+
+        int parse_condition(const char *input, char *field, char *op, char *value);
+
+      which splits a field:operator:value string into its three parts.
+
+Describe the fields and their types and ask the AI to generate a function
+
+
+
+        int match_condition(Report *r, const char *field, const char *op, const char *value);
+
+      which returns 1 if the record satisfies the condition and 0 otherwise.
+
+Review both functions line by line. You must be able to explain them fully at your presentation.
+
+Write the filter logic yourself: open reports.dat, read records one by one with read(), parse each command-line condition with parse_condition(), test each record against every condition with match_condition(), and print records where all conditions return 1.
+
+Describe in an ai_usage.md file the tool used, the prompts you gave, what was generated, what you changed and why, and what you learned. This file is a required deliverable and will be discussed at your presentation.
+
+Symbolic Links and File Types
+
+For each district, create a symbolic link in the root of the running program named active_reports-<district_id> pointing directly to that district's reports.dat file. Use lstat() — not stat() — whenever scanning directory contents, so symlinks are identified as such rather than followed silently. Detect and report dangling links (links to nonexistent files) with a warning rather than a crash.
+
+System Calls to Use
+
+open(), close(), read(), write(), lseek(), ftruncate(), stat(), lstat(), mkdir(), symlink(), unlink(), chmod()
+
+Deliverables for Phase 1
+
+A working city_manager program in C implementing all operations above
+
+Correct creation and checking of permission bits as described
+
+A functional filter command using the AI-assisted condition matching functions
+
+The ai_usage.md file documenting your AI interaction and your critical evaluation of its output
+
+The active_reports-* symlinks correctly created, updated, and cleaned up
+
+All deliverables should be submitted on Campus Virtual, until the last day of this Phase. Not submitting will lead to failing the entire project.
+
+The code must be written by the student (with the AI-assisted exception above). In the evaluation period, students will have to explain in detail all the functionality, and answer related questions.
+
+Hints for Phase 1
+
+To check whether a role has access, extract the relevant bits from st_mode using macros such as S_IRUSR, S_IWGRP, etc. and compare them against what your permission table requires. Do not compare the entire mode word — isolate only the bits you need.
+
+Write the permission-to-string conversion as a small helper function that checks each bit individually and builds a 9-character string like rw-rw-r--. This will also help you understand the bit layout of st_mode for the rest of the project.
+
+Test remove_report at the first, middle, and last record positions to make sure the shift logic is correct in all cases, and always check the file size before and after with stat().
+
+When integrating match_condition(), the value string from the condition must be converted to the right C type before comparison — integer for severity and timestamp, string for category and inspector. Check whether the AI-generated function handles this correctly or leaves it to you.
+
+In ai_usage.md, be specific about what the AI got wrong or what you had to fix. This is not penalised — it is the most valuable gain of the AI-assisted exercise.
+
+
+
+Rules for submitting the system programming lab assignments:
+
+each student must have a git repository and weekly commits;
+
+each Phase will end with a mandatory code submission in a special Milestone assignment on Campus Virtual, which will include the other required deliverables
+
+failing to submit work for any of the phases will void the entire project (grade 2 at the lab for the project)
+
+
+
+Help and even more hints
+
+TLDR
+
+An AI-generated TLDR version for Phase 1 
+
+(nevertheless, you still have to read the full spec!):
+
+
+
+SO/SO1/OS Project – Quick Version 🏙️You're building a C program in UNIX that manages city infrastructure reports (potholes, broken lights, floods, etc.) across districts. Three phases, each one due at the lab. Miss one phase = fail the whole project. No exceptions.
+
+Phase 1 – Files (Weeks 6–7)
+
+Build a tool called city_manager that stores reports in binary files.
+
+You need to handle:
+
+Two roles: inspector and manager, passed on the command line
+
+A directory per district, each with a binary report file, a config file, and an operation log
+
+File permissions — you set them with code and check them before every operation
+
+Symbolic links pointing to each district's report file
+
+A filter command that searches reports by field (e.g. severity:>=:2)
+
+The one place AI is officially allowed: two helper functions for the filter command. You must document exactly what you asked, what the AI gave you, and what you changed — in a file called ai_usage.md. You will be asked about this at the presentation.
+
+You will not survive the presentation** if you didn't write your own code. They will may even open your binary file in a hex editor and ask you to point to specific bytes.
+
+The rules, short version
+
+Weekly commits on Git — not optional
+
+Submit each phase on Campus Virtual by the deadline
+
+Show up and explain your code out loud
+
+No submission at any phase = grade 2 for the whole project 🪦
+
+
+
+**That's a joke, obviously; never take what AI generates as literal truth. AI jokes are sometimes indistinguishable from Dad jokes.
+
+
+
+Files and directories
+
+1. Example of file layout, command invocation and binary file content:
+
+
+
+
+
+2. Visualizing the internal structure of the reports.dat binary file:
+
+
+
+
+
+
+
+ok we have this file that takes the arguments and creates a new directory if it doesnt exits, also check so it respects so it uses only the functions that are in the requrements
+
+aici i-am dat ce aveam pe main file si am zis sa vedem ce mai e de facut in continuare cu functia de add sa o termin, dar i-am zis sa si verifice ca functiile utilizate sa fie cele din cerintele de la proiect
+
+Answer:Salut! M-am uitat cu atenție pe fișierul de cerințe (PDF-ul tău de 2026) și pe codul tău. Ai dreptate, suntem la **Phase 1**.
+
+Trebuie să facem niște ajustări critice pentru a respecta **EXACT** tabelul de permisiuni și funcțiile de sistem permise. Profesorul va verifica biții cu `stat` la prezentare, deci nu e de glumă.
+
+### Ce trebuie să corectăm acum (Conform cerințelor):
+1. **Permisiuni:** Districtul trebuie să aibă `750`, `reports.dat` `664`, `district.cfg` `640`, și `logged_district` `644`.
+2. **Funcții interzise:** Trebuie să evităm funcțiile de "nivel înalt" din C (ca `fopen`, `fprintf`) acolo unde cerința impune System Calls (`open`, `read`, `write`).
+3. **Structura:** Trebuie să adăugăm câmpurile de GPS (latitude/longitude) în structură.
+
+Iată codul actualizat care respectă faza de **"Create District"** din cerință, pregătit pentru branch-ul tău `add_function`:
+
+```c
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <time.h>
+#include <unistd.h>
+
+#define NAME_LEN 50
+#define CATEGORY_LEN 50
+#define DESC_LEN 255
+
+typedef struct {
+  int report_id;
+  char inspector[NAME_LEN];
+  float latitude;   // GPS conform cerinta
+  float longitude;  // GPS conform cerinta
+  char category[CATEGORY_LEN];
+  int severity;     // 1, 2, 3
+  time_t timestamp;
+  char description[DESC_LEN];
+} Report;
+
+// Functie pentru logare (System Calls: open, write)
+void log_operation(const char *dist_id, const char *role, const char *user, const char *msg) {
+    char log_path[512];
+    snprintf(log_path, sizeof(log_path), "%s/logged_district", dist_id);
+    
+    // Doar managerul are voie sa scrie in log conform tabelului? 
+    // Cerinta zice: Manager may write, Anyone may read.
+    int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0644);
+    if (fd != -1) {
+        time_t acum = time(NULL);
+        char buf[1024];
+        int len = snprintf(buf, sizeof(buf), "[%ld] Role: %s, User: %s, Action: %s\n", 
+                           acum, role, user, msg);
+        write(fd, buf, len);
+        close(fd);
+    }
+}
+
+int init_district(const char *district_id, const char *role, const char *user) {
+    // 1. Director District: rwxr-x--- (0750)
+    if (mkdir(district_id, 0750) == -1) {
+        if (errno != EEXIST) {
+            perror("Eroare mkdir");
+            return -1;
+        }
+    } else {
+        // Daca tocmai l-am creat, ne asiguram de permisiuni
+        chmod(district_id, 0750);
+    }
+
+    // 2. district.cfg: rw-r----- (0640)
+    char cfg_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/district.cfg", district_id);
+    int fd_cfg = open(cfg_path, O_RDWR | O_CREAT, 0640);
+    if (fd_cfg != -1) {
+        // Daca fisierul e gol, scriem un threshold default (ex: 2)
+        struct stat st;
+        fstat(fd_cfg, &st);
+        if (st.st_size == 0) {
+            write(fd_cfg, "2", 1);
+        }
+        close(fd_cfg);
+        chmod(cfg_path, 0640);
+    }
+
+    // 3. Initializam log-ul (logged_district) - 0644
+    log_operation(district_id, role, user, "INIT_DISTRICT");
+
+    return 0;
+}
+
+int main(int argc, char *argv[]) {
+  const char *role = NULL, *user = NULL, *command = NULL, *dist_id = NULL;
+
+  for (int i = 1; i < argc; i++) {
+    if (strcmp(argv[i], "--role") == 0 && i + 1 < argc)
+      role = argv[++i];
+    else if (strcmp(argv[i], "--user") == 0 && i + 1 < argc)
+      user = argv[++i];
+    else if (command == NULL)
+      command = argv[i];
+    else if (dist_id == NULL)
+      dist_id = argv[i];
+  }
+
+  if (!role || !user || !command || !dist_id) {
+    fprintf(stderr, "Utilizare: %s --role <R> --user <U> <cmd> <dist>\n", argv[0]);
+    return 1;
+  }
+
+  if (strcmp(command, "add") == 0) {
+    // Verificam/Initializam structura de foldere
+    if (init_district(dist_id, role, user) == 0) {
+        printf("Districtul [%s] este gata.\n", dist_id);
+        
+        // AICI va veni functia add_report() in urmatorul tau commit
+        // care va crea reports.dat cu permisiuni 0664
+    }
+  } else {
+    printf("Comanda %s nu e gata inca.\n", command);
+  }
+
+  return 0;
+}
+```
+
+### De ce acest cod respectă cerințele tale noi:
+1. **`chmod()` și biții octali:** Am folosit `0750`, `0640`, `0644`. Proful a subliniat asta ca fiind critic.
+2. **`open()` vs `fopen()`:** Am trecut pe `open` cu flag-uri (`O_WRONLY`, `O_CREAT`, `O_APPEND`).
+3. **`write()`:** Log-ul se scrie acum cu `write()`, nu cu `fprintf`.
+4. **`struct Report`:** Am adăugat `latitude` și `longitude` (float) și `severity` (int) exact cum cere tabelul de la pagina 1.
+
+### Ce să faci acum:
+1. Salvează codul ăsta în `city_manager.c`.
+2. Compilează: `gcc -Wall city_manager.c -o city_manager`
+3. Rulează: `./city_manager --role manager --user roland add downtown`
+4. Verifică cu `ls -l downtown/`:
+   * `logged_district` trebuie să aibă `-rw-r--r--`
+   * `district.cfg` trebuie să aibă `-rw-r-----`
+   * Folderul `downtown` trebuie să aibă `drwxr-x---`
+
+Dacă totul e OK, dă-i un `git commit` pe branch-ul `add_function` cu mesajul: `"Fix permissions and directory layout according to Phase 1 specs"`. 
+După asta, vrei să implementăm scrierea efectivă a raportului binar în `reports.dat`? (Aia e partea unde proful s-ar putea să se uite cu un hex editor).
+
+
+Explicatii:
+am analizat codul si am inceput sa fac ajusatarile spuse de el
+l-am spus sa imi explice ce modificari a facut si de ce ca sa inteleg codul meu 
