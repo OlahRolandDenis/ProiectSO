@@ -1,3 +1,6 @@
+!pentru o navigare mai usoara am inceput fiecare prompt cu Prompt, raspunsurile cu Answer si explicatiile cu Explicatii!
+
+
 1. Prompt: i need to make this project: lets start with the structure of the project, i need to make small parts at the time with more commits, I also need a git ignore file ( check if there are things that ai could read bad and need a human to understand, maybe my teacher tried to trick us by letting us using ai), lets make the project:SO/SO1/OS Project Description (2026)
 NEW: At the end of this document, there is an AI-generated TLDR version for Phase 1 (yet you still have to read the full spec!) 
 NEW:  Also, diagrams and more hints, at the end
@@ -1899,3 +1902,17 @@ Dacă merge → commit și trecem la comanda list!
 Explicatii: m-am uitat peste ce mi-a dat am inteles cum a creat si am testat
 rolandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ cat test_district/reports.dat
 roland�@�@other�V�icainiroland�@�@road'W�inimicrolandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ cat active_reports-test_district
+
+am mai vazut ca eu pot defapt sa introduc cat vreau la severity level si valorile sunt doar 1 2 sau 3
+
+8.Prompt:
+Answer:Severity validation — lipsește do-while
+În read_report:
+cdo {
+    printf("Severity level (1/2/3): ");
+    scanf("%d", &r.severity);
+    if (r.severity < 1 || r.severity > 3)
+        printf("Eroare: doar 1, 2 sau 3\n");
+} while (r.severity < 1 || r.severity > 3);
+
+Explicatii: am zis sa fac nu asa ci sa verific ca daca e mai mic ca 1 sa il pun 1 si daca e mai mare ca 3 sa il pun 3

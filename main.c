@@ -121,6 +121,14 @@ Report read_report(int report_id, const char *user) {
   scanf("%49s", r.category);
   printf("Severity level (1/2/3): ");
   scanf("%d", &r.severity);
+  if (r.severity < 1) {
+    printf("Severitate invalida, setata la 1 (minor)\n");
+    r.severity = 1;
+  } else if (r.severity > 3) {
+    printf("Severitate invalida, setata la 3 (critic)\n");
+    r.severity = 3;
+  }
+
   printf("Description:");
   scanf(" %254[^\n]", r.description);
 
