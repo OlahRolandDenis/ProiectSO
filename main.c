@@ -213,6 +213,77 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
   printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
 }
 
+void mode_to_string(mode_t mode, char *buf) {
+  // buf trebuie sa aiba cel putin 10 caractere
+  buf[0] = (mode & S_IRUSR) ? 'r' : '-'; // owner citire
+  buf[1] = (mode & S_IWUSR) ? 'w' : '-'; // owner scriere
+  buf[2] = (mode & S_IXUSR) ? 'x' : '-'; // owner executare
+  buf[3] = (mode & S_IRGRP) ? 'r' : '-'; // group citire
+  buf[4] = (mode & S_IWGRP) ? 'w' : '-'; // group scriere
+  buf[5] = (mode & S_IXGRP) ? 'x' : '-'; // group executare
+  buf[6] = (mode & S_IROTH) ? 'r' : '-'; // others citire
+  buf[7] = (mode & S_IWOTH) ? 'w' : '-'; // others scriere
+  buf[8] = (mode & S_IXOTH) ? 'x' : '-'; // others executare
+  buf[9] = '\0';
+}
+
+void cmd_list(const char *dist_id, const char *role, const char *user) {
+  char reports_path[512];
+  snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
+
+  // 1. verificam permisiunile de citire
+  if (check_permission(reports_path, role, 0) == -1) {
+    return;
+  }
+
+  // 2. luam informatiile fisierului cu stat()
+  struct stat st;
+  if (stat(reports_path, &st) == -1) {
+    perror("stat reports.dat");
+    return;
+  }
+
+  // convertim permisiunile in text
+  char perm_str[10];
+  mode_to_string(st.st_mode, perm_str);
+
+  // convertim ultima modificare in text
+  char time_str[64];
+  strftime(time_str, sizeof(time_str), "%Y-%m-%d %H:%M:%S",
+           localtime(&st.st_mtime));
+
+  printf("Fisier: %s\n", reports_path);
+  printf("Permisiuni: %s\n", perm_str);
+  printf("Dimensiune: %lld bytes\n", (long long)st.st_size);
+  printf("Ultima modificare: %s\n\n", time_str);
+
+  // 3. citim si afisam toate rapoartele
+  int fd = open(reports_path, O_RDONLY);
+  if (fd == -1) {
+    perror("open reports.dat");
+    return;
+  }
+
+  Report r;
+  int count = 0;
+  // citim cate un record la un moment dat pana la sfarsitul fisierului
+  while (read(fd, &r, sizeof(Report)) == sizeof(Report)) {
+    count++;
+    char ts[64];
+    strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", localtime(&r.timestamp));
+    printf("ID: %d | Inspector: %s | Categorie: %s | Severitate: %d | %s\n",
+           r.report_id, r.inspector, r.category, r.severity, ts);
+  }
+
+  close(fd);
+
+  if (count == 0) {
+    printf("Nu exista rapoarte in districtul %s\n", dist_id);
+  }
+
+  log_operation(dist_id, role, user, "list");
+}
+
 void parse_args(int argc, char *argv[], const char **role, const char **user,
                 const char **command, const char **dist_id) {
 
@@ -224,7 +295,37 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
     else if (strcmp(argv[i], "--add") == 0 && i + 1 < argc) {
       *command = "add";
       *dist_id = argv[++i];
+    } else if (strcmp(argv[i], "--list") == 0 && i + 1 < argc) {
+      *command = "list";
+      *dist_id = argv[++i];
     }
+  }
+}
+
+int validate_args(const char *role, const char *user, const char *command,
+                  const char *dist_id) {
+  if (!role || !user || !command || !dist_id) {
+    fprintf(stderr,
+            "Utilizare: city_manager --role <R> --user <U> <cmd> <dist>\n");
+    return -1;
+  }
+  if (strcmp(role, "manager") != 0 && strcmp(role, "inspector") != 0) {
+    fprintf(stderr,
+            "Eroare: rol invalid '%s'. Foloseste 'inspector' sau 'manager'\n",
+            role);
+    return -1;
+  }
+  return 0;
+}
+
+void dispatch_command(const char *command, const char *dist_id,
+                      const char *role, const char *user) {
+  if (strcmp(command, "add") == 0) {
+    cmd_add(dist_id, role, user);
+  } else if (strcmp(command, "list") == 0) {
+    cmd_list(dist_id, role, user);
+  } else {
+    printf("Comanda '%s' nu e implementata inca.\n", command);
   }
 }
 
@@ -233,17 +334,11 @@ int main(int argc, char *argv[]) {
 
   parse_args(argc, argv, &role, &user, &command, &dist_id);
 
-  if (!role || !user || !command || !dist_id) {
-    fprintf(stderr, "Utilizare: %s --role <R> --user <U> <cmd> <dist>\n",
-            argv[0]);
+  if (validate_args(role, user, command, dist_id) == -1) {
     return 1;
   }
 
-  if (strcmp(command, "add") == 0) {
-    cmd_add(dist_id, role, user);
-  } else {
-    printf("Comanda %s nu e gata inca.\n", command);
-  }
+  dispatch_command(command, dist_id, role, user);
 
   return 0;
 }
