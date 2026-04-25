@@ -2392,4 +2392,8 @@ void cmd_remove_report(const char *dist_id, const char *role, const char *user, 
 * **Claritate:** Când cineva citește `cmd_remove_report`, vede imediat intenția: "Verifică dacă e permis, apoi șterge".
 * **Siguranță:** Nu mai riști să uiți să verifici permisiunile de scriere la o comandă nouă.
 
-Explicatii: am luat functia de report si am pus noua functia de verificare si am testat
+Explicatii: am luat functia de report si am pus noua functia de verificare si am testat:
+rolandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ ./city_manager --role manager --user roland --list test_district
+./city_manager --role manager --user roland --remove_report test_district 1
+./city_manager --role manager --user roland --list test_district
+./city_manager --role inspector --user bob --remove_report test_district 2 si totul e ok

@@ -153,6 +153,59 @@ void log_operation(const char *dist_id, const char *role, const char *user,
   close(fd);
 }
 
+void cmd_remove_report(const char *dist_id, const char *role,
+                       const char *user, int report_id) {
+    char reports_path[512];
+    snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
+
+    if (check_permission(reports_path, role, 1) == -1) {
+        return;
+    }
+
+    int fd = open(reports_path, O_RDWR);
+    if (fd == -1) {
+        perror("open reports.dat");
+        return;
+    }
+
+    struct stat st;
+    fstat(fd, &st);
+    int total = (int)(st.st_size / sizeof(Report));
+
+    // cautam pozitia recordului de sters
+    int pos = -1;
+    Report r;
+    for (int i = 0; i < total; i++) {
+        lseek(fd, i * sizeof(Report), SEEK_SET);
+        read(fd, &r, sizeof(Report));
+        if (r.report_id == report_id) {
+            pos = i;
+            break;
+        }
+    }
+
+    if (pos == -1) {
+        fprintf(stderr, "Eroare: raportul cu ID %d nu exista\n", report_id);
+        close(fd);
+        return;
+    }
+
+    // mutam fiecare record urmator cu o pozitie inapoi
+    for (int i = pos + 1; i < total; i++) {
+        lseek(fd, i * sizeof(Report), SEEK_SET);
+        read(fd, &r, sizeof(Report));
+        lseek(fd, (i - 1) * sizeof(Report), SEEK_SET);
+        write(fd, &r, sizeof(Report));
+    }
+
+    // trunchiiem fisierul
+    ftruncate(fd, (total - 1) * sizeof(Report));
+    close(fd);
+
+    printf("Raportul #%d a fost sters din %s\n", report_id, dist_id);
+    log_operation(dist_id, role, user, "remove_report");
+}
+
 // functia care face comanda add
 void cmd_add(const char *dist_id, const char *role, const char *user) {
   if (init_district(dist_id) == -1) { // aici initializam districtul
@@ -350,7 +403,12 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
             *command = "view";
             *dist_id = argv[++i];
             *extra_arg = argv[++i];
-        }
+    }
+    else if (strcmp(argv[i], "--remove_report") == 0 && i + 2 < argc) {
+    *command = "remove_report";
+    *dist_id = argv[++i];
+    *extra_arg = argv[++i];
+    }
   }
 }
 
@@ -398,7 +456,16 @@ void dispatch_command(const char *command, const char *dist_id,
         }
         int report_id = atoi(extra_arg); // convertim string la int
         cmd_view(dist_id, role, user, report_id);
-    } else {
+    }
+    else if (strcmp(command, "remove_report") == 0) {
+        if (!extra_arg) {
+          fprintf(stderr, "Eroare: remove_report necesita un report_id\n");
+          return;
+        }
+        int report_id = atoi(extra_arg);
+        cmd_remove_report(dist_id, role, user, report_id);
+    }
+    else {
         printf("Comanda '%s' nu e implementata inca.\n", command);
     }
 }
