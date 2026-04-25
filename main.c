@@ -284,6 +284,8 @@ void cmd_list(const char *dist_id, const char *role, const char *user) {
   log_operation(dist_id, role, user, "list");
 }
 
+
+
 void cmd_view(const char *dist_id, const char *role, const char *user, int report_id) {
     char reports_path[512];
     snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
@@ -368,8 +370,23 @@ int validate_args(const char *role, const char *user, const char *command,
   return 0;
 }
 
+int check_role_permission(const char *command, const char *role) {
+    // comenzile care sunt doar pentru manager
+    if (strcmp(command, "remove_report") == 0 || 
+        strcmp(command, "update_threshold") == 0) {
+        if (strcmp(role, "manager") != 0) {
+            fprintf(stderr, "Eroare: comanda '%s' este disponibila doar pentru manager\n", command);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 void dispatch_command(const char *command, const char *dist_id,
                       const char *role, const char *user, const char *extra_arg) {
+   if (check_role_permission(command, role) == -1) {
+        return;
+    }
   if (strcmp(command, "add") == 0) {
     cmd_add(dist_id, role, user);
   } else if (strcmp(command, "list") == 0) {
