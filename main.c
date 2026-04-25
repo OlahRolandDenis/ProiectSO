@@ -105,31 +105,37 @@ int check_permission(const char *path, const char *role, int want_write) {
 }
 
 Report read_report(int report_id, const char *user) {
-  // cream structura raportului si o umplem cu zerouri
   Report r;
   memset(&r, 0, sizeof(Report));
-  // luam id ul , inspectorul si timestampul
+
   r.report_id = report_id;
   strncpy(r.inspector, user, NAME_LEN - 1);
   r.timestamp = time(NULL);
-  // citire date
+
   printf("X: ");
-  scanf("%f", &r.latitude);
-  printf("Y: ");
-  scanf("%f", &r.longitude);
-  printf("Category (road/lighting/flooding/other): ");
-  scanf("%49s", r.category);
-  printf("Severity level (1/2/3): ");
-  scanf("%d", &r.severity);
-  if (r.severity < 1) {
-    printf("Severitate invalida, setata la 1 (minor)\n");
-    r.severity = 1;
-  } else if (r.severity > 3) {
-    printf("Severitate invalida, setata la 3 (critic)\n");
-    r.severity = 3;
+  while (scanf("%f", &r.latitude) != 1) {
+    fprintf(stderr, "Input invalid, introduceti un numar: ");
+    while (getchar() != '\n');
   }
 
-  printf("Description:");
+  printf("Y: ");
+  while (scanf("%f", &r.longitude) != 1) {
+    fprintf(stderr, "Input invalid, introduceti un numar: ");
+    while (getchar() != '\n');
+  }
+
+  printf("Category (road/lighting/flooding/other): ");
+  scanf("%49s", r.category);
+
+  printf("Severity level (1/2/3): ");
+  while (scanf("%d", &r.severity) != 1) {
+    fprintf(stderr, "Input invalid, introduceti un numar: ");
+    while (getchar() != '\n');
+  }
+  if (r.severity < 1) r.severity = 1;
+  if (r.severity > 3) r.severity = 3;
+
+  printf("Description: ");
   scanf(" %254[^\n]", r.description);
 
   return r;

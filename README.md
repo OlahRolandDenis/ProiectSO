@@ -2397,3 +2397,62 @@ rolandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ ./city_manager --
 ./city_manager --role manager --user roland --remove_report test_district 1
 ./city_manager --role manager --user roland --list test_district
 ./city_manager --role inspector --user bob --remove_report test_district 2 si totul e ok
+
+15.Prompt:
+ nu ar trebuie sa verific si ca eu citesc ce trebuie cu scanf, me refer la coordonate sa nu fie text sau asa?
+Answer:Da, ar trebui! Modifică în `read_report` bucata de citire pentru X și Y:
+
+```c
+printf("X: ");
+while (scanf("%f", &r.latitude) != 1) {
+    fprintf(stderr, "Eroare: introduceti un numar valid pentru X\n");
+    while (getchar() != '\n'); // curatam buffer-ul
+    printf("X: ");
+}
+
+printf("Y: ");
+while (scanf("%f", &r.longitude) != 1) {
+    fprintf(stderr, "Eroare: introduceti un numar valid pentru Y\n");
+    while (getchar() != '\n'); // curatam buffer-ul
+    printf("Y: ");
+}
+```
+
+**De ce `scanf` returnează 1 sau 0?**
+
+`scanf("%f", &r.latitude)` returnează numărul de valori citite cu succes:
+- dai `10.5` → returnează `1` ✅
+- dai `abc` → returnează `0` ❌ și `abc` rămâne în buffer
+
+`while (getchar() != '\n')` curăță tot ce a rămas în buffer după input invalid, altfel `scanf` ar citi același text la infinit.
+
+Fă fix-ul, compilează, testează că dacă dai text pentru X îți cere din nou
+
+Explicatii: am vazut ca acelsi lucru ar trebui facut si pentru severity.
+
+16.Prompt:Da! Modifică severity și category la fel:
+Answer:
+
+**Severity:**
+```c
+printf("Severity level (1/2/3): ");
+while (scanf("%d", &r.severity) != 1) {
+    fprintf(stderr, "Eroare: introduceti un numar valid\n");
+    while (getchar() != '\n');
+    printf("Severity level (1/2/3): ");
+}
+if (r.severity < 1) {
+    printf("Severitate invalida, setata la 1 (minor)\n");
+    r.severity = 1;
+} else if (r.severity > 3) {
+    printf("Severitate invalida, setata la 3 (critic)\n");
+    r.severity = 3;
+}
+```
+
+**Category** — dacă dai mai mult de 49 caractere, `scanf("%49s")` taie automat la 49. Deci category e deja safe.
+
+**Description** — `scanf(" %254[^\n]")` taie la 254 caractere. Deja safe.
+
+Explicatii: am vazut ce a facut si am implementat
+
