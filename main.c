@@ -212,6 +212,42 @@ void cmd_remove_report(const char *dist_id, const char *role,
     log_operation(dist_id, role, user, "remove_report");
 }
 
+
+void cmd_update_threshold(const char *dist_id, const char *role,
+                          const char *user, const char *value) {
+    char cfg_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/district.cfg", dist_id);
+
+    // verificam permisiunile de scriere pentru manager
+    if (check_permission(cfg_path, role, 1) == -1) {
+        return;
+    }
+
+    // cerinta zice sa verificam explicit ca permisiunile sunt exact 640
+    struct stat st;
+    stat(cfg_path, &st);
+    mode_t perms = st.st_mode & 0777;
+    if (perms != 0640) {
+        fprintf(stderr, "Eroare: permisiunile lui district.cfg nu sunt 640 "
+                        "(sunt %o). Refuz sa scriu.\n", perms);
+        return;
+    }
+
+    int fd = open(cfg_path, O_WRONLY | O_TRUNC, 0640);
+    if (fd == -1) {
+        perror("open district.cfg");
+        return;
+    }
+
+    char buf[32];
+    int len = snprintf(buf, sizeof(buf), "%s\n", value);
+    write(fd, buf, len);
+    close(fd);
+
+    printf("Threshold actualizat la %s in %s\n", value, dist_id);
+    log_operation(dist_id, role, user, "update_threshold");
+}
+
 // functia care face comanda add
 void cmd_add(const char *dist_id, const char *role, const char *user) {
   if (init_district(dist_id) == -1) { // aici initializam districtul
@@ -416,6 +452,11 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
     *dist_id = argv[++i];
     *extra_arg = argv[++i];
     }
+    else if (strcmp(argv[i], "--update_threshold") == 0 && i + 2 < argc) {
+    *command = "update_threshold";
+    *dist_id = argv[++i];
+    *extra_arg = argv[++i];
+}
   }
 }
 
@@ -472,6 +513,13 @@ void dispatch_command(const char *command, const char *dist_id,
         int report_id = atoi(extra_arg);
         cmd_remove_report(dist_id, role, user, report_id);
     }
+    else if (strcmp(command, "update_threshold") == 0) {
+    if (!extra_arg) {
+        fprintf(stderr, "Eroare: update_threshold necesita o valoare\n");
+        return;
+    }
+    cmd_update_threshold(dist_id, role, user, extra_arg);
+}
     else {
         printf("Comanda '%s' nu e implementata inca.\n", command);
     }

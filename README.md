@@ -2509,3 +2509,127 @@ if (lstat(symlink_name, &lst) == -1) {
 ```
 Explicatii: am implemnetat verificarea asta
 
+17.Prompt:
+Answer: **Ce e `update_threshold` și de ce?**
+
+`district.cfg` conține un număr — threshold-ul de severitate. De exemplu dacă e `2`, înseamnă că orice raport cu severity >= 2 ar trebui să declanșeze o alertă.
+
+`update_threshold` permite managerului să schimbe această valoare. De exemplu:
+```bash
+./city_manager --role manager --user roland --update_threshold downtown 3
+```
+Asta schimbă threshold-ul din `district.cfg` în `3`.
+
+---
+
+**Ce verificăm conform cerințelor:**
+
+Cerința zice explicit:
+> *"Before writing, call stat() on district.cfg and verify the permission bits match 640; if someone has changed them, refuse and print a diagnostic."*
+
+Deci înainte să scriem verificăm că permisiunile sunt exact `640`.
+
+---
+
+**Ce mai rămâne după:**
+
+Doar `filter` cu funcțiile AI-assisted și `ai_usage.md` — și Phase 1 e complet!
+
+---
+
+Implementăm `cmd_update_threshold`:
+
+```c
+void cmd_update_threshold(const char *dist_id, const char *role,
+                          const char *user, const char *value) {
+    char cfg_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/district.cfg", dist_id);
+
+    // verificam ca permisiunile sunt exact 640
+    struct stat st;
+    if (stat(cfg_path, &st) == -1) {
+        perror("stat district.cfg");
+        return;
+    }
+
+    // extragem doar bitii de permisiuni
+    mode_t perms = st.st_mode & 0777;
+    if (perms != 0640) {
+        fprintf(stderr, "Eroare: permisiunile lui district.cfg nu sunt 640 "
+                        "(sunt %o). Refuz sa scriu.\n", perms);
+        return;
+    }
+
+    // deschidem pentru scriere si trunchiiem
+    int fd = open(cfg_path, O_WRONLY | O_TRUNC, 0640);
+    if (fd == -1) {
+        perror("open district.cfg");
+        return;
+    }
+
+    char buf[32];
+    int len = snprintf(buf, sizeof(buf), "%s\n", value);
+    write(fd, buf, len);
+    close(fd);
+
+    printf("Threshold actualizat la %s in %s\n", value, dist_id);
+    log_operation(dist_id, role, user, "update_threshold");
+}
+```
+
+Adaugă în `parse_args`:
+```c
+else if (strcmp(argv[i], "--update_threshold") == 0 && i + 2 < argc) {
+    *command = "update_threshold";
+    *dist_id = argv[++i];
+    *extra_arg = argv[++i];
+}
+```
+
+Adaugă în `dispatch_command`:
+```c
+else if (strcmp(command, "update_threshold") == 0) {
+    if (!extra_arg) {
+        fprintf(stderr, "Eroare: update_threshold necesita o valoare\n");
+        return;
+    }
+    cmd_update_threshold(dist_id, role, user, extra_arg);
+}
+```
+18.Prompt: nu avem deja functie de check permison?
+Answer: void cmd_update_threshold(const char *dist_id, const char *role,
+                          const char *user, const char *value) {
+    char cfg_path[512];
+    snprintf(cfg_path, sizeof(cfg_path), "%s/district.cfg", dist_id);
+
+    // verificam permisiunile de scriere pentru manager
+    if (check_permission(cfg_path, role, 1) == -1) {
+        return;
+    }
+
+    // cerinta zice sa verificam explicit ca permisiunile sunt exact 640
+    struct stat st;
+    stat(cfg_path, &st);
+    mode_t perms = st.st_mode & 0777;
+    if (perms != 0640) {
+        fprintf(stderr, "Eroare: permisiunile lui district.cfg nu sunt 640 "
+                        "(sunt %o). Refuz sa scriu.\n", perms);
+        return;
+    }
+
+    int fd = open(cfg_path, O_WRONLY | O_TRUNC, 0640);
+    if (fd == -1) {
+        perror("open district.cfg");
+        return;
+    }
+
+    char buf[32];
+    int len = snprintf(buf, sizeof(buf), "%s\n", value);
+    write(fd, buf, len);
+    close(fd);
+
+    printf("Threshold actualizat la %s in %s\n", value, dist_id);
+    log_operation(dist_id, role, user, "update_threshold");
+}
+Explicatii: am analizat codul, am implementat si testat
+
