@@ -1,4 +1,4 @@
-!pentru o navigare mai usoara am inceput fiecare prompt cu Prompt, raspunsurile cu Answer si explicatiile cu Explicatii!
+!!!pentru o navigare mai usoara am inceput fiecare prompt cu Prompt, raspunsurile cu Answer si explicatiile cu Explicatii!!!
 
 
 1. Prompt: i need to make this project: lets start with the structure of the project, i need to make small parts at the time with more commits, I also need a git ignore file ( check if there are things that ai could read bad and need a human to understand, maybe my teacher tried to trick us by letting us using ai), lets make the project:SO/SO1/OS Project Description (2026)
@@ -2120,4 +2120,106 @@ if (!role || !user || !command || !dist_id) {
     return 1;
   } si hai sa facem si o functie diferita prin care apelez gen comenzile
 ```
-Explicatii: se pare ca am abut o idee buna si main ul arata mult mai bine acum si am pus functia de list 
+Explicatii: se pare ca am avut o idee buna si main ul arata mult mai bine acum si am pus functia de list 
+
+13. Prompt: acum ce urmeaza sa mai facem? ce avem pe lista?
+Answer: Ce am făcut:
+- ✅ `add`
+- ✅ `list`
+
+Ce mai rămâne din Phase 1:
+- `view` — afișează un raport după ID
+- `remove_report` — doar manager, cu `lseek` + `ftruncate`
+- `update_threshold` — doar manager, modifică `district.cfg`
+- `filter` — cu funcțiile AI-assisted (`parse_condition` + `match_condition`)
+
+---
+
+Ordinea recomandată:
+1. `view` — simplu, folosește `lseek` să sară direct la recordul cu ID-ul cerut
+2. `remove_report` — mai complex, trebuie să muți recordurile
+3. `update_threshold` — simplu
+4. `filter` — la final pentru că e AI-assisted și trebuie documentat în `ai_usage.md`
+
+---
+
+Facem branch și începem `view`?
+```bash
+git checkout -b view_function
+```
+
+```bash
+git checkout -b view_function
+```
+
+`view` e simplă — primește un `report_id` și afișează acel raport. Folosește `lseek` să sară direct la recordul corect.
+
+**Cum funcționează `lseek`?**
+
+În loc să citești toate recordurile până găsești ID-ul, sari direct la poziția corectă:
+```
+record 0 → offset 0
+record 1 → offset 1 * sizeof(Report)
+record 2 → offset 2 * sizeof(Report)
+```
+
+Dar avem o problemă — ID-urile nu sunt neapărat egale cu poziția în fișier. De exemplu dacă ștergi record 1, ID-urile rămân 1, 3, 4... Deci trebuie să citim toate recordurile și să căutăm după `report_id`.
+
+```c
+void cmd_view(const char *dist_id, const char *role, const char *user, int report_id) {
+    char reports_path[512];
+    snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
+
+    // ambele roluri pot citi
+    if (check_permission(reports_path, role, 0) == -1) {
+        return;
+    }
+
+    int fd = open(reports_path, O_RDONLY);
+    if (fd == -1) {
+        perror("open reports.dat");
+        return;
+    }
+
+    Report r;
+    int found = 0;
+    // citim record cu record pana gasim ID-ul cautat
+    while (read(fd, &r, sizeof(Report)) == sizeof(Report)) {
+        if (r.report_id == report_id) {
+            found = 1;
+            char ts[64];
+            strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", localtime(&r.timestamp));
+            printf("ID:          %d\n", r.report_id);
+            printf("Inspector:   %s\n", r.inspector);
+            printf("Latitude:    %.2f\n", r.latitude);
+            printf("Longitude:   %.2f\n", r.longitude);
+            printf("Categorie:   %s\n", r.category);
+            printf("Severitate:  %d\n", r.severity);
+            printf("Timestamp:   %s\n", ts);
+            printf("Descriere:   %s\n", r.description);
+            break;
+        }
+    }
+
+    close(fd);
+
+    if (!found) {
+        fprintf(stderr, "Eroare: raportul cu ID %d nu exista in %s\n", report_id, dist_id);
+    }
+
+    log_operation(dist_id, role, user, "view");
+}
+```
+
+Adaugă în `parse_args`:
+```c
+else if (strcmp(argv[i], "--view") == 0 && i + 2 < argc) {
+    *command = "view";
+    *dist_id = argv[++i];
+    // report_id vine ca argument extra, il lasam pentru dispatch
+}
+```
+
+Dar pentru `view` avem nevoie și de `report_id` ca argument extra. Trebuie să adăugăm un parametru în `parse_args` și `dispatch_command`.
+
+Explicatii: am facut cum a zis, e destul de logic totul doar parcurg toate rapoartele din fisier, dechide fisierul de reports a districtului dat ca parametru si citeste din el atata timp cat poate citi dimesniunea unui raport

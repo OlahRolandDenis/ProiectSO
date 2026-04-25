@@ -284,8 +284,53 @@ void cmd_list(const char *dist_id, const char *role, const char *user) {
   log_operation(dist_id, role, user, "list");
 }
 
+void cmd_view(const char *dist_id, const char *role, const char *user, int report_id) {
+    char reports_path[512];
+    snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
+
+    // ambele roluri pot citi
+    if (check_permission(reports_path, role, 0) == -1) {
+        return;
+    }
+
+    int fd = open(reports_path, O_RDONLY);
+    if (fd == -1) {
+        perror("open reports.dat");
+        return;
+    }
+
+    Report r;
+    int found = 0;
+    // citim record cu record pana gasim ID-ul cautat
+    while (read(fd, &r, sizeof(Report)) == sizeof(Report)) {
+        if (r.report_id == report_id) {
+            found = 1;
+            char ts[64];
+            strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", localtime(&r.timestamp));
+            printf("ID:          %d\n", r.report_id);
+            printf("Inspector:   %s\n", r.inspector);
+            printf("Latitude:    %.2f\n", r.latitude);
+            printf("Longitude:   %.2f\n", r.longitude);
+            printf("Categorie:   %s\n", r.category);
+            printf("Severitate:  %d\n", r.severity);
+            printf("Timestamp:   %s\n", ts);
+            printf("Descriere:   %s\n", r.description);
+            break;
+        }
+    }
+
+    close(fd);
+
+    if (!found) {
+        fprintf(stderr, "Eroare: raportul cu ID %d nu exista in %s\n", report_id, dist_id);
+    }
+
+    log_operation(dist_id, role, user, "view");
+}
+
+
 void parse_args(int argc, char *argv[], const char **role, const char **user,
-                const char **command, const char **dist_id) {
+                const char **command, const char **dist_id, const char **extra_arg ) {
 
   for (int i = 1; i < argc; i++) {
     if (strcmp(argv[i], "--role") == 0 && i + 1 < argc)
@@ -299,6 +344,11 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
       *command = "list";
       *dist_id = argv[++i];
     }
+    else if (strcmp(argv[i], "--view") == 0 && i + 2 < argc) {
+            *command = "view";
+            *dist_id = argv[++i];
+            *extra_arg = argv[++i];
+        }
   }
 }
 
@@ -319,26 +369,34 @@ int validate_args(const char *role, const char *user, const char *command,
 }
 
 void dispatch_command(const char *command, const char *dist_id,
-                      const char *role, const char *user) {
+                      const char *role, const char *user, const char *extra_arg) {
   if (strcmp(command, "add") == 0) {
     cmd_add(dist_id, role, user);
   } else if (strcmp(command, "list") == 0) {
     cmd_list(dist_id, role, user);
-  } else {
-    printf("Comanda '%s' nu e implementata inca.\n", command);
-  }
+  } else if (strcmp(command, "view") == 0) {
+        if (!extra_arg) {
+            fprintf(stderr, "Eroare: view necesita un report_id\n");
+            return;
+        }
+        int report_id = atoi(extra_arg); // convertim string la int
+        cmd_view(dist_id, role, user, report_id);
+    } else {
+        printf("Comanda '%s' nu e implementata inca.\n", command);
+    }
 }
 
-int main(int argc, char *argv[]) {
-  const char *role = NULL, *user = NULL, *command = NULL, *dist_id = NULL;
 
-  parse_args(argc, argv, &role, &user, &command, &dist_id);
+int main(int argc, char *argv[]) {
+  const char *role = NULL, *user = NULL, *command = NULL, *dist_id = NULL, *extra_arg=NULL;
+
+  parse_args(argc, argv, &role, &user, &command, &dist_id, &extra_arg);
 
   if (validate_args(role, user, command, dist_id) == -1) {
     return 1;
   }
 
-  dispatch_command(command, dist_id, role, user);
+  dispatch_command(command, dist_id, role, user, extra_arg);
 
   return 0;
 }
