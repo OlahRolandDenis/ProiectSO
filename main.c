@@ -256,20 +256,21 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
 
   log_operation(dist_id, role, user, "add");
   // cream symlink-ul active_reports-<district_id> → <district_id>/reports.dat
+
   char symlink_name[512];
-  char symlink_target[512];
-  snprintf(symlink_name, sizeof(symlink_name), "active_reports-%s", dist_id);
-  snprintf(symlink_target, sizeof(symlink_target), "%s/reports.dat", dist_id);
+char symlink_target[512];
+snprintf(symlink_name, sizeof(symlink_name), "active_reports-%s", dist_id);
+snprintf(symlink_target, sizeof(symlink_target), "%s/reports.dat", dist_id);
 
-  // stergem symlink-ul vechi daca exista deja
-  unlink(symlink_name);
-
-  // cream symlink-ul nou
-  if (symlink(symlink_target, symlink_name) == -1) {
-    perror("symlink failed");
-    return;
-  }
-  printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
+struct stat lst;
+if (lstat(symlink_name, &lst) == -1) {
+    // nu exista, il cream
+    if (symlink(symlink_target, symlink_name) == -1) {
+        perror("symlink failed");
+        return;
+    }
+    printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
+}
 }
 
 void mode_to_string(mode_t mode, char *buf) {

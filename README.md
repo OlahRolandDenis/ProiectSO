@@ -2454,5 +2454,58 @@ if (r.severity < 1) {
 
 **Description** — `scanf(" %254[^\n]")` taie la 254 caractere. Deja safe.
 
-Explicatii: am vazut ce a facut si am implementat
+Explicatii: am vazut ce a facut si m-am intrebat care e cea mai buna metoda de implementat verificarea inputului pentru mine , asta e ce a raspuns Cele mai comune abordări sunt:
+
+**1. Retry (ce am făcut cu while)** — ceri din nou până dai corect:
+```c
+while (scanf("%f", &r.latitude) != 1) {
+    fprintf(stderr, "Input invalid, incearca din nou: ");
+    while (getchar() != '\n');
+}
+```
+
+**2. Abort (ce ai propus tu)** — oprești și zici să ruleze din nou:
+```c
+if (scanf("%f", &r.latitude) != 1) {
+    fprintf(stderr, "Input invalid. Rulati comanda din nou.\n");
+    return empty_report_with_id_minus1;
+}
+```
+
+**3. Default value** — pui o valoare default și continui:
+```c
+if (scanf("%f", &r.latitude) != 1) {
+    r.latitude = 0.0;
+}
+```
+
+---
+
+**Care e mai bine pentru proiectul tău?**
+
+**Retry** e mai user-friendly — nu trebuie să rulezi comanda din nou. Și e mai simplu de implementat — nu ai nevoie de `report_id == -1` check în `cmd_add`.
+Eu aș merge pe **retry** pentru că e mai natural pentru un user.
+
+Explicatii: si atunci am zis sa merg pe varinta asta cu retry pana introduce ce trebuie
+Explicatii: ce am mai observat este ca creeaza dde fiecare data un symlink si daca deja exista
+
+16.Prompt:Symlink creat: active_reports-test_district -> test_district/reports.dat symlinc creaaza de fiecare cand dau add in district?
+Asnwer: Da, și e corect! Cerința zice să existe întotdeauna un symlink valid pentru fiecare district. 
+
+Dar poți face mai eficient — creezi symlink-ul doar dacă nu există deja. Modifică în `cmd_add`:
+
+```c
+// verificam daca symlink-ul exista deja cu lstat
+struct stat lst;
+if (lstat(symlink_name, &lst) == -1) {
+    // nu exista, il cream
+    if (symlink(symlink_target, symlink_name) == -1) {
+        perror("symlink failed");
+        return;
+    }
+    printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
+}
+// daca exista deja nu facem nimic
+```
+Explicatii: am implemnetat verificarea asta
 
