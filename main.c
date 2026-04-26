@@ -11,6 +11,7 @@
 #define NAME_LEN 50
 #define CATEGORY_LEN 50
 #define DESC_LEN 255
+#define COND_LEN 10
 
 typedef struct {
   int report_id;
@@ -145,8 +146,13 @@ void log_operation(const char *dist_id, const char *role, const char *user,
                    const char *cmd) {
   char log_path[512];
   snprintf(log_path, sizeof(log_path), "%s/logged_district", dist_id);
+  
+  if (check_permission(log_path, role, 1) == -1) {
+    fprintf(stderr, "Eroare: %s nu are permisiunea sa scrie in log\n", role);
+    return;
+  }
 
-  int fd = open(log_path, O_WRONLY | O_APPEND, 0644);
+  int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0644);
   if (fd == -1) {
     perror("open logged_district");
     return;
@@ -271,14 +277,12 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
     return;
   }
 
-  chmod(reports_path, 0664);
-  close(fd);
-
   printf("Permisiuni ok. Gata sa scriem raportul...\n");
   // calculcam id raportului automat cu impartind dimesniunea fisierului la
   // dimensiunea unui raport
   struct stat st;
-  stat(reports_path, &st);
+  fstat(fd, &st);
+  close(fd); 
   int next_id = (int)(st.st_size / sizeof(Report)) + 1;
 
   Report r = read_report(next_id, user);
@@ -474,7 +478,7 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
     *command = "filter";
     *dist_id = argv[++i];
     *num_conditions = 0;
-    while (i + 1 < argc) {
+    while (i + 1 < argc && *num_conditions < COND_LEN) {
         conditions[(*num_conditions)++] = argv[++i];
     }
     }
