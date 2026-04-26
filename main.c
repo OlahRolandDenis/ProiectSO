@@ -257,17 +257,23 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
   char reports_path[512];
   snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
 
+  
+  struct stat st_temp;
+  if (stat(reports_path, &st_temp) == 0) { // Dacă fișierul există deja
+      if (check_permission(reports_path, role, 1) == -1) {
+          return; // Te oprești TU înainte să încerce open()
+      }
+  }
+
   int fd = open(reports_path, O_WRONLY | O_CREAT | O_APPEND, 0664);
   if (fd == -1) {
     perror("open reports.dat");
     return;
   }
+
   chmod(reports_path, 0664);
   close(fd);
 
-  if (check_permission(reports_path, role, 1) == -1) {
-    return;
-  }
   printf("Permisiuni ok. Gata sa scriem raportul...\n");
   // calculcam id raportului automat cu impartind dimesniunea fisierului la
   // dimensiunea unui raport
@@ -606,8 +612,6 @@ void cmd_filter(const char *dist_id, const char *role, const char *user,
 
 
 
-
-
 void dispatch_command(const char *command, const char *dist_id,
                       const char *role, const char *user, const char *extra_arg,
                       const char **conditions, int num_conditions) {
@@ -665,7 +669,6 @@ int main(int argc, char *argv[]) {
   }
 
  dispatch_command(command, dist_id, role, user, extra_arg, conditions, num_conditions);
-
 
   return 0;
 }
