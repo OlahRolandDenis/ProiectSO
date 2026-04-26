@@ -307,6 +307,12 @@ if (lstat(symlink_name, &lst) == -1) {
     }
     printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
 }
+struct stat target_st;
+if (stat(symlink_target, &target_st) == -1) {
+    fprintf(stderr, "Warning: symlink %s este dangling (target nu exista)\n",
+            symlink_name);
+}
+
 }
 
 void mode_to_string(mode_t mode, char *buf) {
@@ -605,6 +611,7 @@ void cmd_filter(const char *dist_id, const char *role, const char *user,
 void dispatch_command(const char *command, const char *dist_id,
                       const char *role, const char *user, const char *extra_arg,
                       const char **conditions, int num_conditions) {
+                        
    if (check_role_permission(command, role) == -1) {
         return;
     }
@@ -651,7 +658,6 @@ int main(int argc, char *argv[]) {
   const char *conditions[10]; // am pus o limita de 10 conditii
   int num_conditions = 0;
 
-
   parse_args(argc, argv, &role, &user, &command, &dist_id, &extra_arg, conditions, &num_conditions);
 
   if (validate_args(role, user, command, dist_id) == -1) {
@@ -659,7 +665,6 @@ int main(int argc, char *argv[]) {
   }
 
  dispatch_command(command, dist_id, role, user, extra_arg, conditions, num_conditions);
-
 
 
   return 0;
