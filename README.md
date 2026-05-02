@@ -3242,4 +3242,5 @@ loghează dacă a reușit sau nu
 Explicatii: i-am zis ca noi la laborator am facut cu comenzile execlp si waitpid si am inceput sa scriu functia de remove
 si am adaugat si un celalate functii parse args si check role permision, dispatch command, am mai verificat ca exista directorul si sa nu il sterga daca 
 e directorul curent
-23.Prompt:
+
+23.Prompt:din cauza faptului ca e greu sa mai citesc codul i-am zisa ma ajutae s il impart in fisiere si dupa mi-a facut fiiserul de city_manager.h si dupa am impartit cum am vrut functiile in fisiere
