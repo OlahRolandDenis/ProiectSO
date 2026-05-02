@@ -16,6 +16,12 @@
 #define COND_LEN 10
 
 
+//cum functioneaza monitor_reports si city_manager
+//city_manager gen monitor sunt pornit
+//monitor scrie pid ul. lui in fisier 
+//city manager cand cine face add citeste pid ul fin fisier si trimite sigusr1 si atunci
+//monitor afiseaza
+
 void parse_args(int argc, char *argv[], const char **role, const char **user,
                 const char **command, const char **dist_id, const char **extra_arg,
                 const char **conditions, int *num_conditions) {

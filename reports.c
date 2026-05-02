@@ -1,5 +1,7 @@
 #include "city_manager.h"
+#include <signal.h>
 
+//functia care citeste un raport
 Report read_report(int report_id, const char *user) {
   Report r;
   memset(&r, 0, sizeof(Report));
@@ -107,13 +109,41 @@ if (stat(symlink_target, &target_st) == -1) {
     fprintf(stderr, "Warning: symlink %s este dangling (target nu exista)\n",
             symlink_name);
 }
+    //deschidem fisier de monitor sa vedem gen care e pidul
+    int fd_pid = open(".monitor_pid", O_RDONLY);
+    if (fd_pid == -1) { // verificam daca exista fisierul
+        log_operation(dist_id, role, user, "monitor nu ruleaza - nu a fost notificat");
+        return;
+    }
+    //citim continul fisierului
+    char pid_buf[32];
+    int n = read(fd_pid, pid_buf, sizeof(pid_buf) - 1);
+    close(fd_pid);
+
+    if (n <= 0) {
+    log_operation(dist_id, role, user, "monitor nu a putut fi notificat - pid invalid");
+    return;
+    }
+
+
+    //convertim de la string la int pidul
+    pid_buf[n] = '\0';
+    pid_t monitor_pid = atoi(pid_buf);
+
+    if (kill(monitor_pid, SIGUSR1) == -1) { //trimitem semnalul la pidul ala, la 0 a fosyt trimis ok
+            // semnalul nu a putut fi trimis - poate monitorul s-a oprit
+            log_operation(dist_id, role, user, "monitor nu a putut fi notificat - eroare kill");
+        } else {
+            // succes
+            log_operation(dist_id, role, user, "monitor notificat cu SIGUSR1");
+        }
 
 }
 
 
 
 
-
+//functia de list a rapoartelor
 void cmd_list(const char *dist_id, const char *role, const char *user) {
   char reports_path[512];
   snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);
@@ -173,7 +203,7 @@ void cmd_list(const char *dist_id, const char *role, const char *user) {
 
 
 
-
+//functia de remove report
 void cmd_remove_report(const char *dist_id, const char *role,
                        const char *user, int report_id) {
     char reports_path[512];
@@ -229,7 +259,7 @@ void cmd_remove_report(const char *dist_id, const char *role,
 
 
 
-
+//functia de view
 void cmd_view(const char *dist_id, const char *role, const char *user, int report_id) {
     char reports_path[512];
     snprintf(reports_path, sizeof(reports_path), "%s/reports.dat", dist_id);

@@ -3243,4 +3243,291 @@ Explicatii: i-am zis ca noi la laborator am facut cu comenzile execlp si waitpid
 si am adaugat si un celalate functii parse args si check role permision, dispatch command, am mai verificat ca exista directorul si sa nu il sterga daca 
 e directorul curent
 
-23.Prompt:din cauza faptului ca e greu sa mai citesc codul i-am zisa ma ajutae s il impart in fisiere si dupa mi-a facut fiiserul de city_manager.h si dupa am impartit cum am vrut functiile in fisiere
+din cauza faptului ca e greu sa mai citesc codul i-am zisa ma ajutae s il impart in fisiere si dupa mi-a facut fiiserul de city_manager.h si dupa am impartit cum am vrut functiile in fisiere
+
+23.Prompt: acum i-am zis sa trecem la partea de monitor
+Answer: Ok, hai să înțelegem semnalele înainte de cod:
+
+---
+
+**Ce e un semnal?**
+
+E o notificare trimisă unui proces. Ca un "bip" pe care procesul îl aude și reacționează.
+
+```
+city_manager → SIGUSR1 → monitor_reports
+                              ↓
+                     "Am primit notificare, s-a adaugat un raport!"
+```
+
+---
+
+**Ce e `sigaction`?**
+
+E funcția care spune "când primesc semnalul X, execută funcția Y". Cerința zice explicit să folosești `sigaction` nu `signal()`.
+
+```c
+struct sigaction sa;
+sa.sa_handler = handler_function; // functia care se executa
+sigemptyset(&sa.sa_mask);         // nu blocam alte semnale
+sa.sa_flags = 0;
+sigaction(SIGUSR1, &sa, NULL);    // inregistram handlerul
+```
+
+---
+
+**Fluxul `monitor_reports`:**
+
+```
+start → scrie PID in .monitor_pid
+      → inregistreaza handler pentru SIGUSR1
+      → inregistreaza handler pentru SIGINT
+      → intra intr-un loop infinit (pause())
+          ↓
+SIGUSR1 → handler → printf("Raport nou adaugat!")
+SIGINT  → handler → printf("Monitor oprit!") → sterge .monitor_pid → exit
+```
+
+---
+
+**Ce e `pause()`?**
+
+Face procesul să aștepte un semnal fără să consume CPU. E mai bun decât `while(1)`.
+
+---
+
+Explicatii: inainte de a face codul mi-a ecplicat ce mai tre sa stiu 
+
+Prompt: i-am zis sa imi dea codul
+Answer: Ok, monitor_reports.c:
+c#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <signal.h>
+#include <fcntl.h>
+#include <string.h>
+
+#define PID_FILE ".monitor_pid"
+
+// handler pentru SIGUSR1 - un raport nou a fost adaugat
+void handle_sigusr1(int sig) {
+    (void)sig; // ca sa nu avem warning de variabila neutilizata
+    write(STDOUT_FILENO, "[monitor] Raport nou adaugat in sistem!\n", 40);
+}
+
+// handler pentru SIGINT - Ctrl+C, oprim monitorul
+void handle_sigint(int sig) {
+    (void)sig;
+    write(STDOUT_FILENO, "[monitor] Oprit. Stergem .monitor_pid...\n", 41);
+    unlink(PID_FILE); // stergem fisierul cu PID-ul
+    _exit(0);         // iesim din program
+}
+
+int main() {
+    // 1. scriem PID-ul nostru in .monitor_pid
+    pid_t my_pid = getpid();
+    
+    // O_TRUNC = suprascriem daca exista deja
+    int fd = open(PID_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd == -1) {
+        perror("open .monitor_pid");
+        return 1;
+    }
+    
+    char buf[32];
+    int len = snprintf(buf, sizeof(buf), "%d\n", my_pid);
+    write(fd, buf, len);
+    close(fd);
+    
+    printf("[monitor] Pornit cu PID %d\n", my_pid);
+
+    // 2. inregistram handlerul pentru SIGUSR1
+    struct sigaction sa_usr1;
+    sa_usr1.sa_handler = handle_sigusr1;
+    sigemptyset(&sa_usr1.sa_mask);
+    sa_usr1.sa_flags = 0;
+    sigaction(SIGUSR1, &sa_usr1, NULL);
+
+    // 3. inregistram handlerul pentru SIGINT
+    struct sigaction sa_int;
+    sa_int.sa_handler = handle_sigint;
+    sigemptyset(&sa_int.sa_mask);
+    sa_int.sa_flags = 0;
+    sigaction(SIGINT, &sa_int, NULL);
+
+    // 4. asteptam semnale la infinit
+    printf("[monitor] Asteptam semnale...\n");
+    while (1) {
+        pause(); // asteapta un semnal fara sa consume CPU
+    }
+
+    return 0;
+}
+
+De ce write în handlere și nu printf?
+printf nu e "async-signal-safe" — adică nu e sigur să îl apelezi dintr-un handler de semnal. write este sigur.
+De ce _exit și nu exit?
+exit face cleanup suplimentar care poate fi nesigur dintr-un handler. _exit iese direct.
+
+Explicatii: m-am uitat peste cod si i-amz si sa imi explice codul si dupa l-am scris
+
+24.Prompt: si ce trebuie sa mia adaug in functie de add sau sa modific?
+Answer:
+9:36 PM
+Claude responded: Cerința zice:
+Cerința zice:
+
+"when adding a new report, it notifies the monitor program by SIGUSR1, and writes a message acknowledging the notification in the log file. If it doesn't find a PID or any error occurs, the message must explicitly show that the monitor could not be informed"
+
+Deci după symlink, la sfârșitul funcției, adaugă:
+
+c
+// citim PID-ul monitorului din .monitor_pid
+int fd_pid = open(".monitor_pid", O_RDONLY);
+if (fd_pid == -1) {
+    // fisierul nu exista = monitorul nu ruleaza
+    log_operation(dist_id, role, user, "monitor nu ruleaza - nu a fost notificat");
+} else {
+    // citim PID-ul
+    char pid_buf[32];
+    int n = read(fd_pid, pid_buf, sizeof(pid_buf) - 1);
+    close(fd_pid);
+
+    if (n > 0) {
+        pid_buf[n] = '\0';
+        pid_t monitor_pid = atoi(pid_buf); // convertim string la pid
+
+        // trimitem SIGUSR1 la monitor
+        if (kill(monitor_pid, SIGUSR1) == -1) {
+            // semnalul nu a putut fi trimis - poate monitorul s-a oprit
+            log_operation(dist_id, role, user, "monitor nu a putut fi notificat - eroare kill");
+        } else {
+            // succes
+            log_operation(dist_id, role, user, "monitor notificat cu SIGUSR1");
+        }
+    }
+}
+Explicatii: l-am pus sa imi explice ce face si de ce sa inteleg fluxul dintre city_maanger si monitor
+dupa am testa din nou toate functionalitatile, si am testat si daca merge ce am creat:
+
+./city_manager --role manager --user roland --add centru
+Permisiuni ok. Gata sa scriem raportul...
+X: 34
+Y: 45
+Category (road/lighting/flooding/other): road
+Severity level (1/2/3): 3
+Description: descriere
+ ./city_manager --role inspector --user bob --add centru
+Permisiuni ok. Gata sa scriem raportul...
+X: 34
+Y: 23
+Category (road/lighting/flooding/other): road
+Severity level (1/2/3): 2
+Description: descrirer
+./city_manager --role manager --user roland --list centru
+Fisier: centru/reports.dat
+Permisiuni: rw-rw-r--
+Dimensiune: 1536 bytes
+Ultima modificare: 2026-05-02 21:58:01
+
+ID: 1 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-04-26 16:53:42
+ID: 2 | Inspector: bob | Categorie: lighting | Severitate: 2 | 2026-04-26 16:54:57
+ID: 3 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-05-02 21:56:39
+ID: 4 | Inspector: bob | Categorie: road | Severitate: 2 | 2026-05-02 21:57:53
+./city_manager --role inspector --user bob --list centru
+Fisier: centru/reports.dat
+Permisiuni: rw-rw-r--
+Dimensiune: 1536 bytes
+Ultima modificare: 2026-05-02 21:58:01
+
+ID: 1 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-04-26 16:53:42
+ID: 2 | Inspector: bob | Categorie: lighting | Severitate: 2 | 2026-04-26 16:54:57
+ID: 3 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-05-02 21:56:39
+ID: 4 | Inspector: bob | Categorie: road | Severitate: 2 | 2026-05-02 21:57:53
+
+./city_manager --role manager --user roland --view centru 1
+ID:          1
+Inspector:   roland
+Latitude:    45.75
+Longitude:   21.21
+Categorie:   road
+Severitate:  3
+Timestamp:   2026-04-26 16:53:42
+Descriere:   Groapa mare pe strada Mercy
+
+ ./city_manager --role inspector --user bob --view centru 2
+ID:          2
+Inspector:   bob
+Latitude:    45.75
+Longitude:   21.21
+Categorie:   lighting
+Severitate:  2
+Timestamp:   2026-04-26 16:54:57
+Descriere:   Lampa stradala arsa la intersectie
+
+./city_manager --role manager --user roland --filter centru "severity:==:3"
+ID: 1 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-04-26 16:53:42
+ID: 3 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-05-02 21:56:39
+
+./city_manager --role inspector --user bob --filter centru "category:==:road"
+ID: 1 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-04-26 16:53:42
+ID: 3 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-05-02 21:56:39
+ID: 4 | Inspector: bob | Categorie: road | Severitate: 2 | 2026-05-02 21:57:53
+
+./city_manager --role manager --user roland --update_threshold centru 2
+Threshold actualizat la 2 in centru
+
+cat centru/district.cfg
+2
+
+./city_manager --role inspector --user bob --update_threshold centru 1
+Eroare: comanda 'update_threshold' este disponibila doar pentru manager
+
+./city_manager --role manager --user roland --update_threshold centru 1
+Threshold actualizat la 1 in centru
+
+cat centru/district.cfg
+1
+
+./city_manager --role manager --user roland --list centru
+Fisier: centru/reports.dat
+Permisiuni: rw-rw-r--
+Dimensiune: 1536 bytes
+Ultima modificare: 2026-05-02 21:58:01
+
+ID: 1 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-04-26 16:53:42
+ID: 2 | Inspector: bob | Categorie: lighting | Severitate: 2 | 2026-04-26 16:54:57
+ID: 3 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-05-02 21:56:39
+ID: 4 | Inspector: bob | Categorie: road | Severitate: 2 | 2026-05-02 21:57:53
+
+ ./city_manager --role manager --user roland --remove_report centru 1
+Raportul #1 a fost sters din centru
+
+./city_manager --role manager --user roland --list centru
+Fisier: centru/reports.dat
+Permisiuni: rw-rw-r--
+Dimensiune: 1152 bytes
+Ultima modificare: 2026-05-02 21:59:32
+
+ID: 2 | Inspector: bob | Categorie: lighting | Severitate: 2 | 2026-04-26 16:54:57
+ID: 3 | Inspector: roland | Categorie: road | Severitate: 3 | 2026-05-02 21:56:39
+ID: 4 | Inspector: bob | Categorie: road | Severitate: 2 | 2026-05-02 21:57:53
+
+ ./city_manager --role inspector --user bob --remove_report centru 2
+Eroare: comanda 'remove_report' este disponibila doar pentru manager
+
+./city_manager --role manager --user roland --add test_del
+Permisiuni ok. Gata sa scriem raportul...
+X: 23
+Y: 23
+Category (road/lighting/flooding/other): road
+Severity level (1/2/3): 7
+Description: decienr
+Symlink creat: active_reports-test_del -> test_del/reports.dat
+
+./city_manager --role manager --user roland --remove_district test_del
+Districtul test_del a fost sters
+Symlink active_reports-test_del sters
+
+./city_manager --role inspector --user bob --remove_district centru
+Eroare: comanda 'remove_district' este disponibila doar pentru manager
