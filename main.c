@@ -7,6 +7,7 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#include <sys/wait.h>
 
 #define NAME_LEN 50
 #define CATEGORY_LEN 50
@@ -147,10 +148,6 @@ void log_operation(const char *dist_id, const char *role, const char *user,
   char log_path[512];
   snprintf(log_path, sizeof(log_path), "%s/logged_district", dist_id);
   
-  if (check_permission(log_path, role, 1) == -1) {
-    fprintf(stderr, "Eroare: %s nu are permisiunea sa scrie in log\n", role);
-    return;
-  }
 
   int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0644);
   if (fd == -1) {
@@ -443,6 +440,67 @@ void cmd_view(const char *dist_id, const char *role, const char *user, int repor
 }
 
 
+
+void cmd_remove_district(const char *dist_id,  const char *role, const char *user){
+
+
+  if (strchr(dist_id, '/') != NULL || 
+    strcmp(dist_id, "..") == 0 || 
+    strcmp(dist_id, ".") == 0) {
+    fprintf(stderr, "Eroare: district_id invalid: %s\n", dist_id);
+    return;
+  }
+
+
+  struct stat st;
+    if (stat(dist_id, &st) == -1) {
+        fprintf(stderr, "Eroare: districtul '%s' nu exista\n", dist_id);
+        return;
+    }
+    if (!S_ISDIR(st.st_mode)) {
+        fprintf(stderr, "Eroare: '%s' nu este un director\n", dist_id);
+        return;
+    }
+
+  pid_t pid = fork();
+
+  if ( pid == -1){
+    perror("Eroare: fork failed");
+  }
+
+
+  if (pid == 0) {
+    execlp("rm", "rm", "-rf", dist_id, NULL);
+    perror("execlp failed");
+    exit(1);
+}
+  else{
+    int status;
+    int res = waitpid(pid, &status, 0);
+
+    if(res == -1){
+      perror("waitpid failed");
+    }
+
+    if ( WEXITSTATUS(status) == 0 ) {
+        printf("Districtul %s a fost sters\n", dist_id);
+
+        char sym[512];
+        snprintf(sym, sizeof(sym), "active_reports-%s", dist_id);
+        unlink(sym);
+
+        printf("Symlink %s sters\n", sym);
+    }
+    else{
+        fprintf(stderr, "Eroare la stergerea districtului\n");
+    }
+
+
+  }
+
+}
+
+
 void parse_args(int argc, char *argv[], const char **role, const char **user,
                 const char **command, const char **dist_id, const char **extra_arg,
                 const char **conditions, int *num_conditions)  {
@@ -482,6 +540,10 @@ void parse_args(int argc, char *argv[], const char **role, const char **user,
         conditions[(*num_conditions)++] = argv[++i];
     }
     }
+    else if (strcmp(argv[i], "--remove_district") == 0 && i + 1 < argc) {
+    *command = "remove_district";
+    *dist_id = argv[++i];
+}
   }
 }
 
@@ -504,8 +566,9 @@ int validate_args(const char *role, const char *user, const char *command,
 
 int check_role_permission(const char *command, const char *role) {
     // comenzile care sunt doar pentru manager
-    if (strcmp(command, "remove_report") == 0 || 
-        strcmp(command, "update_threshold") == 0) {
+   if (strcmp(command, "remove_report") == 0 || 
+    strcmp(command, "update_threshold") == 0 ||
+    strcmp(command, "remove_district") == 0) {
         if (strcmp(role, "manager") != 0) {
             fprintf(stderr, "Eroare: comanda '%s' este disponibila doar pentru manager\n", command);
             return -1;
@@ -652,6 +715,9 @@ void dispatch_command(const char *command, const char *dist_id,
 }
 else if (strcmp(command, "filter") == 0) {
     cmd_filter(dist_id, role, user, conditions, num_conditions);
+}
+else if (strcmp(command, "remove_district") == 0) {
+    cmd_remove_district(dist_id, role, user);
 }
     else {
         printf("Comanda '%s' nu e implementata inca.\n", command);

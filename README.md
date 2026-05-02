@@ -3216,3 +3216,30 @@ int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0644);
 Doar O_CREAT adăugat — în cazul rar în care fișierul de log nu există, îl creează în loc să dea fail silențios.
 
 Restul e gata de predat.
+
+22.Prompt: acum am terminat faza 1 si trebuie sa fac faza 2, ininate uitate si verifica sa fie totul ok si hai sa planificam faza 2. (am trimis si codul meu actual si cerintele de la faza 2)
+Answer: Phase 2 — Ce trebuie făcut:
+1. Comandă nouă remove_district — doar manager:
+
+fork() → proces copil
+copilul apelează rm -rf <district> cu exec()
+părintele așteaptă cu wait()
+șterge și symlink-ul
+
+2. Program nou monitor_reports:
+
+la start → scrie PID-ul în .monitor_pid
+răspunde la SIGUSR1 → printează mesaj
+se termină la SIGINT → șterge .monitor_pid
+folosește sigaction() nu signal()
+
+3. Modificare city_manager la add:
+
+citește PID din .monitor_pid
+trimite SIGUSR1 cu kill()
+loghează dacă a reușit sau nu
+
+Explicatii: i-am zis ca noi la laborator am facut cu comenzile execlp si waitpid si am inceput sa scriu functia de remove
+si am adaugat si un celalate functii parse args si check role permision, dispatch command, am mai verificat ca exista directorul si sa nu il sterga daca 
+e directorul curent
+23.Prompt:
