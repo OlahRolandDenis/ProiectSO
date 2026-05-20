@@ -54,7 +54,7 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
   struct stat st_temp;
   if (stat(reports_path, &st_temp) == 0) { // Dacă fișierul există deja
       if (check_permission(reports_path, role, 1) == -1) {
-          return; // Te oprești TU înainte să încerce open()
+          return; // Te oprești înainte să încerce open()
       }
   }
 
@@ -90,7 +90,7 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
   log_operation(dist_id, role, user, "add");
   // cream symlink-ul active_reports-<district_id> → <district_id>/reports.dat
 
-  char symlink_name[512];
+char symlink_name[512];
 char symlink_target[512];
 snprintf(symlink_name, sizeof(symlink_name), "active_reports-%s", dist_id);
 snprintf(symlink_target, sizeof(symlink_target), "%s/reports.dat", dist_id);

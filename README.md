@@ -3531,3 +3531,16 @@ Symlink active_reports-test_del sters
 
 ./city_manager --role inspector --user bob --remove_district centru
 Eroare: comanda 'remove_district' este disponibila doar pentru manager
+
+olandolah@Rolands-MacBook-Air ~/Desktop/proiectSO/ProiectSO $ [monitor] Pornit cu PID 18207
+[monitor] Asteptam semnale...
+./city_manager --role manager --user roland --add centru
+Permisiuni ok. Gata sa scriem raportul...
+X: 34
+Y: 34
+Category (road/lighting/flooding/other): roa
+Severity level (1/2/3): 3
+Description: des
+[monitor] Raport nou adaugat in sistem!
+
+dupa cum se poate observa totul functioneaza normal
