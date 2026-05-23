@@ -63,6 +63,7 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
     perror("open reports.dat");
     return;
   }
+  fchmod(fd, 0664);
 
   printf("Permisiuni ok. Gata sa scriem raportul...\n");
   // calculcam id raportului automat cu impartind dimesniunea fisierului la
@@ -90,25 +91,6 @@ void cmd_add(const char *dist_id, const char *role, const char *user) {
   log_operation(dist_id, role, user, "add");
   // cream symlink-ul active_reports-<district_id> → <district_id>/reports.dat
 
-char symlink_name[512];
-char symlink_target[512];
-snprintf(symlink_name, sizeof(symlink_name), "active_reports-%s", dist_id);
-snprintf(symlink_target, sizeof(symlink_target), "%s/reports.dat", dist_id);
-
-struct stat lst;
-if (lstat(symlink_name, &lst) == -1) {
-    // nu exista, il cream
-    if (symlink(symlink_target, symlink_name) == -1) {
-        perror("symlink failed");
-        return;
-    }
-    printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
-}
-struct stat target_st;
-if (stat(symlink_target, &target_st) == -1) {
-    fprintf(stderr, "Warning: symlink %s este dangling (target nu exista)\n",
-            symlink_name);
-}
     //deschidem fisier de monitor sa vedem gen care e pidul
     int fd_pid = open(".monitor_pid", O_RDONLY);
     if (fd_pid == -1) { // verificam daca exista fisierul

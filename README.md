@@ -3544,3 +3544,74 @@ Description: des
 [monitor] Raport nou adaugat in sistem!
 
 dupa cum se poate observa totul functioneaza normal
+
+25.Prompt: I-am dat cerintele fazei 3 unde i-am cerut sa imi explice concret ce avem de facut si care e workflowul 
+Answer: mi-a explicat cum trebuie facut si ce
+Explicatii: am adaugat la fisierul de monitor_reports.c o verificare daca procesul e activ inainte de a-l porni
+
+26. Prompt: I-am zis sa imi explice cum ar trebui sa fac codul si ce ar trebui sa am in el si am inceout cu partea de monitor
+Answer: mi-a explicat ce tre sa faca si 
+Explicatii: nu am cerut codul sa il faca doar intrebam dupa ce faceam o parte cum este sau daca functia ca care vreau sa o folosesc este ok
+
+27. Prompt: I-am dat codul meu facut si care este cerinta
+Answer: Sunt câteva probleme:
+
+Zombie pentru pid1 — city_hub face fork() dar nu face niciodată wait()
+Zombie pentru pid2 — hub_mon face fork() pentru monitor dar nu face wait() după ce citește din pipe
+SIGCHLD ignorat — o soluție elegantă e să spui kernel-ului să colecteze automat copiii terminați
+
+Explicatii: Am intrebat l-a laborator cum trebuie sa fac aici cu procesele zombie si asa am adaugat un waitpid in while ul  infint din city_hub si un waitpid in hub_mon
+
+28. Prompt: 
+
+
+
+calculate_scores <list_of_districts>: When invoked, for each existing district in the argument list, the hub spawns a separate scorer process. Each scorer is an external program written by you (in C or as a shell script) that computes, for each inspector in that district, a workload score — the sum of severity levels across all reports filed by that inspector. The hub sets up pipes for each scorer and uses dup2() to redirect the scorer's standard output to the pipe through which it returns a plain-text summary. The hub collects all scorers' output and prints a combined workload report. 
+
+You may reuse/refactor code form the city_manager if needed.
+
+System Calls to Use
+
+open(), close(), read(), write(), fork(), the exec*() family of system/library calls, pipe(), dup2(), other system calls that may be needed in the programs. acum tre sa fac gen ce e aici ce zici? asta e fisierul de scorer 
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char *argv[]){
+    
+    if (argc < 2){
+       fprintf(stderr, "Utilizare: %s <nume_district>\n", argv[0]);
+       return 1;
+    }
+
+    char * d_name = argv[1];
+
+    return 0;
+} si cel de city_hub il ai, ce trebuie sa fac acum nu vreau codul, vreau explicatii cu pasi ce ar trebui sa faca exact stiu ca pentru numarul de argumnte voi face un nou fork in care voi face xu eexecl sa pornesc fisierul scorer pentru fiecare fisier in parte, in scorer trebuie construics calea fisieruliu cu raporte si sa citesc raport cu raport sa iau informatiile despre user si severity level, pot contrui un struct gen cu user si total severity gen pe care il pun intr un array
+
+Answer:
+Da, gândești corect. Iată pașii:
+
+**În `calculate_scores` din city_hub:**
+1. Parsezi argumentele (split după spații) ca să obții lista de districte
+2. Pentru fiecare district:
+   - Creezi un pipe
+   - Faci fork
+   - În copil: `dup2` capătul de scriere pe stdout, `execl` scorer-ul cu numele districtului ca argument
+   - În părinte: închizi capătul de scriere, citești din capătul de citire și printezi ce vine
+3. Poți fie să aștepți fiecare scorer pe rând (simplu), fie să le pornești pe toate și apoi să citești din toate (mai complex, nu e necesar)
+
+**În scorer:**
+1. Construiești calea către folderul districtului (ex: `./districts/nume_district/`)
+2. Deschizi folderul cu `opendir`/`readdir` ca să iterezi prin fișierele de rapoarte
+3. Pentru fiecare fișier de raport, îl citești și extragi inspectorul și severity level-ul
+4. Struct-ul tău cu `{ char inspector[N]; int total_severity; }` într-un array e perfect
+5. Când găsești un inspector deja în array, îi aduni severity, altfel adaugi intrare nouă
+6. La final printezi pe stdout (care e redirecționat spre pipe) rezultatele
+
+**Ordinea în care aș face:**
+1. Mai întâi scorer-ul standalone — testezi că citește corect și printează corect
+2. Apoi integrezi în `calculate_scores` cu pipe + fork + execl
+
+Explicatii: metoda cum am vrut eu sa fac este ok asa ca am inceput sa fac functia de calculate_scores, i-am mai zis sa imi dea cum se foloseste functia strtok

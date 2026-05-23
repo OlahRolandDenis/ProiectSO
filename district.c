@@ -10,7 +10,7 @@ int init_district(const char *district_id) {
       return -1;
     }
   }
-  // Cream log-ul (644: rw-r--r--)
+  chmod(district_id, 0750);
 
   char log_path[512]; // dimesniunea ca sa nu depaseasc cat punem in el
   snprintf(log_path, sizeof(log_path), "%s/logged_district", district_id);
@@ -22,23 +22,36 @@ int init_district(const char *district_id) {
     perror("Eroare la open log");
     return -1;
   }
+  fchmod(fd, 0644);
   close(fd);
 
   int fd_cfg = open(cfg_path, O_WRONLY | O_CREAT, 0640);
-  if (fd_cfg == -1) {
-    perror("Eroare la open district.cfg");
-    return -1;
-  }
+    if (fd_cfg != -1) {
+        fchmod(fd_cfg, 0640); // Forțăm permisiunile pe config
+        struct stat st_cfg;
+        fstat(fd_cfg, &st_cfg);
+        if (st_cfg.st_size == 0) { 
+            write(fd_cfg, "1\n", 2);
+        }
+        close(fd_cfg);
+    }
 
-  struct stat st_cfg;
-  fstat(fd_cfg, &st_cfg);
-  if (st_cfg.st_size ==
-      0) { // aici verificam dimensiunea fisierului ca daca e 0 stim ca acum a
-           // fost creat si il initializam cu o valoare trashhold de 2
-    write(fd_cfg, "1\n", 2);
-  }
-  close(fd_cfg);
-  return 0;
+
+    char symlink_name[512];
+    char symlink_target[512];
+    snprintf(symlink_name, sizeof(symlink_name), "active_reports-%s", district_id);
+    snprintf(symlink_target, sizeof(symlink_target), "%s/reports.dat", district_id);
+
+    struct stat lst;
+    if (lstat(symlink_name, &lst) == -1) {
+        // nu exista, il cream
+        if (symlink(symlink_target, symlink_name) == -1) {
+            perror("symlink failed");
+            return -1;
+        }
+        printf("Symlink creat: %s -> %s\n", symlink_name, symlink_target);
+    }
+    return 0;
 }
 
 
@@ -108,6 +121,12 @@ void log_operation(const char *dist_id, const char *role, const char *user,
                    const char *cmd) {
   char log_path[512];
   snprintf(log_path, sizeof(log_path), "%s/logged_district", dist_id);
+
+  if (check_permission(log_path, role, 1) == -1) {
+        // Dacă e inspector, check_permission va scrie eroarea și returnează -1. 
+        // Ne oprim aici, nu scriem în log!
+        return; 
+    }
   
 
   int fd = open(log_path, O_WRONLY | O_APPEND | O_CREAT, 0644);
@@ -116,9 +135,10 @@ void log_operation(const char *dist_id, const char *role, const char *user,
     return;
   }
 
+  fchmod(fd, 0644);
+
   char buf[512];
-  int len = snprintf(buf, sizeof(buf), "%ld\t%s\t%s\t%s\n", time(NULL), user,
-                     role, cmd);
+  int len = snprintf(buf, sizeof(buf), "%ld\t%s\t%s\t%s\n", time(NULL), user, role, cmd);
   write(fd, buf, len);
   close(fd);
 }

@@ -30,7 +30,7 @@ void handle_sigint(int sig) {
     write(STDOUT_FILENO, "[monitor] Oprit. Stergem .monitor_pid...\n", 41);
     unlink(PID_FILE); // stergem fisierul cu PID-ul // e functie bruta funtia de remove ea face acelasi apel tot la unlink si 
                         //
-    _exit(0);         // iesim din program
+    exit(0);         // iesim din program
 }
 
 int main() {

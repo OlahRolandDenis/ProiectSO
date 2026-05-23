@@ -1,4 +1,4 @@
-CC = clang
+CC = gcc
 CFLAGS = -Wall
 
 all: city_manager monitor_reports
@@ -11,3 +11,4 @@ monitor_reports: monitor_reports.c
 
 clean:
 	rm -f city_manager
+

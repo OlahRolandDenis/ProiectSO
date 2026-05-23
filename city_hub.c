@@ -4,9 +4,13 @@
 #include <signal.h>
 #include <fcntl.h>
 #include <string.h>
+#include <sys/wait.h>
 
 #define SIZE_COM 256
 #define SIZE_BUF 1024
+#define PID_FILE ".monitor_pid"
+#define sizePID 32
+
 
 void start_monitor(){
      int pipen[2];
@@ -24,7 +28,7 @@ void start_monitor(){
     if (pid1 == -1) {
         perror("[hub] Eroare fork 1");
         close(pipen[0]);
-        close(pipen[1]);
+        close(pipen[1]);    
         return;
     }
      
@@ -66,8 +70,11 @@ void start_monitor(){
                 buffer[bytes_read] = '\0';
                 printf("%s", buffer);
             }
+            
 
             close(pipen[0]);
+            waitpid(pid2, NULL, 0);
+            printf("[hub_mon] Monitorul s-a inchis.\n");
             exit(0);
         }
     }
@@ -81,7 +88,63 @@ void start_monitor(){
 }
 
 void calculate_scores(char * argumente){
-    printf("Test");
+    //lucram cu copii ca strtok pune \0 unde cauta spatiu
+   char copie[SIZE_COM];
+   strcpy(copie, argumente);
+
+   int nr_argumente = 0;
+   char *tok = strtok(copie, " ");
+
+   while(tok != NULL){
+    nr_argumente++;
+    tok = strtok(NULL, " "); //// NULL = continua din acelasi sir
+   }
+
+   char *districte[SIZE_COM]; //matrice cu toate districtele
+   strcpy(copie,argumente);
+
+   int index = 0;
+   tok = strtok(copie, " ");
+
+   while( tok != NULL){
+    districte[index] = tok;
+    index++;
+    tok = strtok(NULL," ");
+   }
+
+   if (nr_argumente == 0) {
+        printf("[hub] Specifică măcar un district!\n");
+    }
+
+   for ( int i=0; i< nr_argumente; i++){
+        int pipen[2];
+        pipe(pipen);
+
+        int pid = fork();
+
+        if(pid == 0){
+            close(pipen[0]);
+
+            dup2(pipen[1], STDOUT_FILENO);//redirectezi iesirea spre pipe
+            execl("./scorer", "./scorer",districte[i], NULL);
+            close(pipen[1]);
+            exit(1);
+        }else{
+            close(pipen[1]);
+            char buffer[SIZE_BUF];
+            int bytes_read;
+
+            
+            while( (bytes_read = read(pipen[0],buffer, sizeof(buffer) -1))  > 0){ // citesc cat e disponibil pe teava gen citesc buffer din pipe daca e gol returneaza 0
+                buffer[bytes_read] = '\0';
+                printf("%s", buffer);
+            }
+
+            close(pipen[0]);
+            waitpid(pid, NULL, 0);
+        }
+   }
+
 }
 
 int main(){
@@ -96,6 +159,10 @@ int main(){
     printf("=======================================\n");
 
     while(1){
+        // verifică dacă s-a terminat vreun copil, fără să blocheze
+    waitpid(-1, NULL, WNOHANG); // orice copil al lui, waitpid e o functie blocanta si cu flagul ala atunci asta ii spune ca
+    //"nu bloca dacă nu s-a terminat nimeni" (hub_mon)
+
     if (fgets(comanda, sizeof(comanda), stdin) == NULL) {
             break; 
     }
@@ -112,6 +179,24 @@ int main(){
         calculate_scores(argumente);
     }
     else if (strcmp(comanda, "exit") == 0) {
+
+        int fd_pid = open(PID_FILE, O_RDONLY);
+        if (fd_pid != -1) {
+        char buf_pid[sizePID];
+        ssize_t n = read(fd_pid, buf_pid, sizeof(buf_pid) - 1);
+        close(fd_pid);
+
+        if (n > 0) {
+            buf_pid[n] = '\0';
+            pid_t pid_monitor = atoi(buf_pid);
+
+            // Verificăm dacă monitorul chiar rulează înainte de a trimite semnalul
+            if (kill(pid_monitor, 0) == 0) {
+                printf("[hub] Am găsit monitorul (PID %d). Îi trimitem SIGINT...\n", pid_monitor);
+                kill(pid_monitor, SIGINT);//stergm fisierul
+            }
+        }
+    }
             printf("[hub] Închidere program.\n");
             break;
         } 
@@ -120,7 +205,5 @@ int main(){
 
     }
 
-   
-    
     return 0;
 }
