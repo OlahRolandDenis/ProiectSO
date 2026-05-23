@@ -3614,4 +3614,4 @@ Da, gândești corect. Iată pașii:
 1. Mai întâi scorer-ul standalone — testezi că citește corect și printează corect
 2. Apoi integrezi în `calculate_scores` cu pipe + fork + execl
 
-Explicatii: metoda cum am vrut eu sa fac este ok asa ca am inceput sa fac functia de calculate_scores, i-am mai zis sa imi dea cum se foloseste functia strtok
+Explicatii: metoda cum am vrut eu sa fac este ok asa ca am inceput sa fac functia de calculate_scores, i-am mai zis sa imi dea cum se foloseste functia strtok dupa am inceput sa scriu fisierul scorer.c si am mai intrebat mici lucruri cand faceam ceva daca e ok si tot asa
